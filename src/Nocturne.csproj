@@ -80,6 +80,7 @@
     </Reference>
     <Reference Include="UnityEngine.UnityWebRequestModule">
       <HintPath>$(GameRefsDir)UnityEngine.UnityWebRequestModule.dll</HintPath>
+      <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.ImageConversionModule">
       <HintPath>$(GameRefsDir)UnityEngine.ImageConversionModule.dll</HintPath>
@@ -128,50 +129,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="NAudio" Version="2.3.0" GeneratePathProperty="true" />
-    <PackageReference Include="NAudio.Core" Version="2.3.0" GeneratePathProperty="true" />
-    <PackageReference Include="NAudio.WinMM" Version="2.3.0" GeneratePathProperty="true" />
-    <PackageReference Include="NAudio.Wasapi" Version="2.3.0" GeneratePathProperty="true" />
-    <PackageReference Include="NVorbis" Version="0.10.5" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.0.8" ExcludeAssets="build;analyzers" GeneratePathProperty="true" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="$(PkgNAudio)\lib\net6.0\NAudio.dll">
-      <LogicalName>Nocturne.libs.NAudio.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="$(PkgNAudio_Core)\lib\netstandard2.0\NAudio.Core.dll">
-      <LogicalName>Nocturne.libs.NAudio.Core.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="$(PkgNAudio_WinMM)\lib\net6.0\NAudio.WinMM.dll">
-      <LogicalName>Nocturne.libs.NAudio.WinMM.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="$(PkgNAudio_Wasapi)\lib\netstandard2.0\NAudio.Wasapi.dll">
-      <LogicalName>Nocturne.libs.NAudio.Wasapi.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="$(PkgNVorbis)\lib\netstandard2.0\NVorbis.dll">
-      <LogicalName>Nocturne.libs.NVorbis.dll</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup>
     <Compile Remove="WinRT\**" />
     <None Remove="WinRT\**" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="WinRT\NocturneWinRT.csproj">
-      <Private>false</Private>
-    </ProjectReference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="$(PkgMicrosoft_Windows_CsWinRT)\lib\net6.0\WinRT.Runtime.dll">
-      <LogicalName>Nocturne.libs.WinRT.Runtime.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="WinRT\bin\$(Configuration)\net6.0\NocturneWinRT.dll">
-      <LogicalName>Nocturne.libs.NocturneWinRT.dll</LogicalName>
-    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>
@@ -188,5 +147,4 @@
     <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFiles="$(OutputPath)$(AssemblyName)_v$(Version).dll" />
     <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFiles="$(MSBuildThisFileDirectory)$(AssemblyName)_v$(Version).dll" />
   </Target>
-
 </Project>
