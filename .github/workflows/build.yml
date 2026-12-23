@@ -25,5 +25,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NocturneMenu
-          path: bin/Release/netcoreapp6.0/NocturneMenu.dll
+          path: src/bin/Release/netcoreapp6.0/NocturneMenu.dll
           if-no-files-found: error
