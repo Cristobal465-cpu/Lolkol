@@ -128,10 +128,12 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
+    <ItemGroup>
     <Compile Remove="WinRT\**" />
     <None Remove="WinRT\**" />
-  </ItemGroup>
+    <Compile Remove="Music\**" />
+    <None Remove="Music\**" />
+  </ItemGroup>  
 
   <ItemGroup>
     <EmbeddedResource Include="grid\skeld_onx.json"><LogicalName>Nocturne.grid.skeld_onx.json</LogicalName></EmbeddedResource>
