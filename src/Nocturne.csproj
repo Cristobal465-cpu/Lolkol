@@ -134,7 +134,8 @@
     <Compile Remove="Music\WinMedia.cs" />
     <Compile Remove="Music\PlayerTrack.cs" />
     <Compile Remove="Music\NocturneMusicPlayer.cs" />
-  </ItemGroup>  
+    <Compile Remove="Music\PlayerMixer.cs" />
+  </ItemGroup> 
 
   <ItemGroup>
     <EmbeddedResource Include="grid\skeld_onx.json"><LogicalName>Nocturne.grid.skeld_onx.json</LogicalName></EmbeddedResource>
