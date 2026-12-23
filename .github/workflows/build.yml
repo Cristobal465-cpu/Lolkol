@@ -1,0 +1,29 @@
+name: Build NocturneMenu
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 6 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+
+      - name: Compilar NocturneMenu
+        run: dotnet build Nocturne.csproj -c Release -p:GameRefsDir="${{ github.workspace }}/lib/"
+
+      - name: Subir NocturneMenu.dll
+        uses: actions/upload-artifact@v4
+        with:
+          name: NocturneMenu
+          path: bin/Release/netcoreapp6.0/NocturneMenu.dll
+          if-no-files-found: error
