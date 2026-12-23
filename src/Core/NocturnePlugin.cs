@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
@@ -41,12 +42,21 @@ public sealed class NocturnePlugin : BasePlugin
         }
     }
 
-    private void AddTracked<T>() where T : MonoBehaviour
+    private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
+
+    private static void Chk(string step)
     {
-        T comp = AddComponent<T>();
-        if (comp != null)
-            _components.Add(comp);
+        File.AppendAllText(ChkPath, step + "\n");
     }
+
+private void AddTracked<T>() where T : MonoBehaviour
+{
+    Chk($"BEFORE AddTracked<{typeof(T).Name}>");
+    T comp = AddComponent<T>();
+    if (comp != null)
+        _components.Add(comp);
+    Chk($"AFTER  AddTracked<{typeof(T).Name}>");
+}
 
     public override void Load()
     {
@@ -58,11 +68,17 @@ public sealed class NocturnePlugin : BasePlugin
         ErrLog.Start();
 
         InstallHarmonyXNoiseFilter();
+        
+        File.WriteAllText(ChkPath, "START\n");
+Chk("BEFORE PatchAll");
+_harmony.PatchAll(typeof(NocturnePlugin).Assembly);
+_harmonyRef = _harmony;
+Chk("AFTER  PatchAll");
 
-        _harmony.PatchAll(typeof(NocturnePlugin).Assembly);
-        _harmonyRef = _harmony;
-        ApplyTelemetryPreference();
-        Patches.NocturneBanWords.Init();
+ApplyTelemetryPreference();
+Chk("BEFORE NocturneBanWords.Init");
+Patches.NocturneBanWords.Init();
+Chk("AFTER  NocturneBanWords.Init");
 
         AddTracked<NocturneMenu>();
         AddTracked<DragPlayer>();
@@ -116,7 +132,9 @@ public sealed class NocturnePlugin : BasePlugin
         AddTracked<NocturneGuiHost>();
         AddTracked<CompatAlert>();
 
-        NocturneGate.Init();
+        Chk("BEFORE NocturneGate.Init");
+NocturneGate.Init();
+Chk("AFTER  NocturneGate.Init");
 
         Logger.LogInfo($"{PluginName} {PluginVersion} loaded.");
     }
