@@ -131,8 +131,9 @@
     <ItemGroup>
     <Compile Remove="WinRT\**" />
     <None Remove="WinRT\**" />
-    <Compile Remove="Music\**" />
-    <None Remove="Music\**" />
+    <Compile Remove="Music\WinMedia.cs" />
+    <Compile Remove="Music\PlayerTrack.cs" />
+    <Compile Remove="Music\NocturneMusicPlayer.cs" />
   </ItemGroup>  
 
   <ItemGroup>
