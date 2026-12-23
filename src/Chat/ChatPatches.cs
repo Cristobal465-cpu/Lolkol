@@ -684,7 +684,8 @@ internal static class ClipboardBridge
                 }
                 else
                 {
-                    int at = Ui.Clamp(box.caretPos, 0, cur.Length);
+                    // caretPos no existe en TextBoxTMP de Android: inserta al final
+                    int at = cur.Length;
                     result = cur.Insert(at, clip);
                 }
                 _pasting = true;
@@ -717,7 +718,8 @@ internal static class ClipboardBridge
             return true;
 
         string cur = box.text ?? string.Empty;
-        int at = Ui.Clamp(box.caretPos, 0, cur.Length);
+        // caretPos no existe en TextBoxTMP de Android: inserta al final
+        int at = cur.Length;    
         string full = _selectedAll ? incoming : cur.Insert(at, incoming);
         if (_selectedAll)
         {
