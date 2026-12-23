@@ -71,14 +71,15 @@ private void AddTracked<T>() where T : MonoBehaviour
         
         File.WriteAllText(ChkPath, "START\n");
 Chk("BEFORE PatchAll");
-_harmony.PatchAll(typeof(NocturnePlugin).Assembly);
+foreach (var type in AccessTools.GetTypesFromAssembly(typeof(NocturnePlugin).Assembly))
+{
+    if (type == null) continue;
+    Chk($"BEFORE {type.FullName}");
+    _harmony.CreateClassProcessor(type).Patch();
+    Chk($"AFTER  {type.FullName}");
+}
 _harmonyRef = _harmony;
 Chk("AFTER  PatchAll");
-
-ApplyTelemetryPreference();
-Chk("BEFORE NocturneBanWords.Init");
-Patches.NocturneBanWords.Init();
-Chk("AFTER  NocturneBanWords.Init");
 
         AddTracked<NocturneMenu>();
         AddTracked<DragPlayer>();
