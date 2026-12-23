@@ -584,7 +584,40 @@ internal static class NocturneNameColor
         return Ui.C(Ui.Clamp01(ToSrgb(r)), Ui.Clamp01(ToSrgb(g)), Ui.Clamp01(ToSrgb(b)), 1f);
     }
 
-    private static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out Color c) ? c : Ui.White;
+    private static Color Hex(string hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+            return Ui.White;
+
+        string s = hex.Trim();
+        if (s[0] == '#')
+            s = s.Substring(1);
+
+        if (s.Length == 3 || s.Length == 4)
+        {
+            s = s.Length == 3
+                ? $"{s[0]}{s[0]}{s[1]}{s[1]}{s[2]}{s[2]}FF"
+                : $"{s[0]}{s[0]}{s[1]}{s[1]}{s[2]}{s[2]}{s[3]}{s[3]}";
+        }
+        else if (s.Length == 6)
+        {
+            s += "FF";
+        }
+        else if (s.Length != 8)
+        {
+            return Ui.White;
+        }
+
+        if (byte.TryParse(s.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte r) &&
+            byte.TryParse(s.Substring(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte g) &&
+            byte.TryParse(s.Substring(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte b) &&
+            byte.TryParse(s.Substring(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte a))
+        {
+            return new Color(r / 255f, g / 255f, b / 255f, a / 255f);
+        }
+
+        return Ui.White;
+    }
 }
 
 public sealed class NocturneColoredName : MonoBehaviour
