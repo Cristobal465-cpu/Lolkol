@@ -9,7 +9,7 @@ using UnityEngine.CrashReportHandler;
 
 namespace Nocturne;
 
-[BepInProcess("Among Us.exe")]
+// [BepInProcess("Among Us.exe")] // Desactivado para Android
 [BepInPlugin(PluginId, PluginName, PluginVersion)]
 public sealed class NocturnePlugin : BasePlugin
 {
@@ -96,7 +96,7 @@ public sealed class NocturnePlugin : BasePlugin
         AddTracked<IntroRole>();
         AddTracked<EndRole>();
         AddTracked<NocturneGlichRooms>();
-        AddTracked<NocturneMusicPlayer>();
+        // AddTracked<NocturneMusicPlayer>(); // Desactivado para Android
         AddTracked<NocturneDiscordPresence>();
         AddTracked<NocturneSabotage>();
         AddTracked<CameraJammer>();
