@@ -19,7 +19,7 @@ jobs:
           dotnet-version: '6.0.x'
 
       - name: Compilar NocturneMenu
-        run: dotnet build Nocturne.csproj -c Release -p:GameRefsDir="${{ github.workspace }}/lib/"
+        run: dotnet build src/Nocturne.csproj -c Release -p:GameRefsDir="${{ github.workspace }}/lib/"
 
       - name: Subir NocturneMenu.dll
         uses: actions/upload-artifact@v4
