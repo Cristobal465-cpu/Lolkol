@@ -122,12 +122,15 @@ public sealed class NocturneGuiHost : MonoBehaviour
         }
     }
 
-    private T SafeGet<T>() where T : Component
+    private T SafeGet<T>(bool log) where T : Component
     {
         string typeName = typeof(T).Name;
+        if (log) Chk($"GET-ENTER {typeName}");
         try
         {
-            return GetComponent<T>();
+            T comp = GetComponent<T>();
+            if (log) Chk($"GET-OK {typeName} refNull={ReferenceEquals(comp, null)}");
+            return comp;
         }
         catch (Exception e)
         {
@@ -137,13 +140,15 @@ public sealed class NocturneGuiHost : MonoBehaviour
         }
     }
 
-    private static void SafeAdd(List<DrawEntry> order, string name, Func<Action> getter)
+    private static void SafeAdd(List<DrawEntry> order, string name, Func<Action> getter, bool log)
     {
+        if (log) Chk($"ADD-ENTER {name}");
         try
         {
             Action fn = getter();
             if (fn != null)
                 order.Add(new DrawEntry { Name = name, Fn = fn });
+            if (log) Chk($"ADD-OK {name} has={fn != null}");
         }
         catch (Exception e)
         {
@@ -162,38 +167,41 @@ public sealed class NocturneGuiHost : MonoBehaviour
 
         try
         {
-            var menu = SafeGet<NocturneMenu>();
-            var tracers = SafeGet<NocturneTracers>();
-            var over = SafeGet<NocturneOverheadChat>();
-            var radar = SafeGet<NocturneRadar>();
-            var radial = SafeGet<NocturneRadial>();
-            var log = SafeGet<NocturneEventLog>();
-            var replay = SafeGet<NocturneReplay>();
-            var chat = SafeGet<NocturneChatWindow>();
-            var btn = SafeGet<NocturneMenuButton>();
+            var menu = SafeGet<NocturneMenu>(firstBind);
+            var tracers = SafeGet<NocturneTracers>(firstBind);
+            var over = SafeGet<NocturneOverheadChat>(firstBind);
+            var radar = SafeGet<NocturneRadar>(firstBind);
+            var radial = SafeGet<NocturneRadial>(firstBind);
+            var log = SafeGet<NocturneEventLog>(firstBind);
+            var replay = SafeGet<NocturneReplay>(firstBind);
+            var chat = SafeGet<NocturneChatWindow>(firstBind);
+            var btn = SafeGet<NocturneMenuButton>(firstBind);
 
+            if (firstBind) Chk("BIND-BEFORE-COMPLETE");
             bool complete = menu != null && tracers != null && over != null && radar != null
                 && radial != null && log != null && replay != null && chat != null && btn != null;
             _bindNext = complete ? float.PositiveInfinity : Time.unscaledTime + 3f;
 
             var order = new List<DrawEntry>(16);
-            SafeAdd(order, "ActiveHud.Drag", () => ActiveHud.Drag);
-            SafeAdd(order, "RangeRings.Draw", () => RangeRings.Draw);
-            if (menu != null) SafeAdd(order, "NocturneMenu.DrawGui", () => menu.DrawGui);
-            if (tracers != null) SafeAdd(order, "NocturneTracers.DrawGui", () => tracers.DrawGui);
-            SafeAdd(order, "ViperTimers.Draw", () => ViperTimers.Draw);
-            SafeAdd(order, "ActiveHud.Draw", () => ActiveHud.Draw);
-            if (over != null) SafeAdd(order, "NocturneOverheadChat.DrawGui", () => over.DrawGui);
-            if (radar != null) SafeAdd(order, "NocturneRadar.DrawGui", () => radar.DrawGui);
-            if (radial != null) SafeAdd(order, "NocturneRadial.DrawGui", () => radial.DrawGui);
-            if (log != null) SafeAdd(order, "NocturneEventLog.DrawGui", () => log.DrawGui);
-            if (replay != null) SafeAdd(order, "NocturneReplay.DrawGui", () => replay.DrawGui);
-            if (chat != null) SafeAdd(order, "NocturneChatWindow.DrawGui", () => chat.DrawGui);
-            SafeAdd(order, "NocturneToast.Draw", () => NocturneToast.Draw);
-            SafeAdd(order, "NotifyBell.Draw", () => NotifyBell.Draw);
-            if (btn != null) SafeAdd(order, "NocturneMenuButton.DrawGui", () => btn.DrawGui);
-            SafeAdd(order, "CompatAlert.Draw", () => CompatAlert.Draw);
+            if (firstBind) Chk($"BIND-BEFORE-ADD complete={complete}");
+            SafeAdd(order, "ActiveHud.Drag", () => ActiveHud.Drag, firstBind);
+            SafeAdd(order, "RangeRings.Draw", () => RangeRings.Draw, firstBind);
+            if (menu != null) SafeAdd(order, "NocturneMenu.DrawGui", () => menu.DrawGui, firstBind);
+            if (tracers != null) SafeAdd(order, "NocturneTracers.DrawGui", () => tracers.DrawGui, firstBind);
+            SafeAdd(order, "ViperTimers.Draw", () => ViperTimers.Draw, firstBind);
+            SafeAdd(order, "ActiveHud.Draw", () => ActiveHud.Draw, firstBind);
+            if (over != null) SafeAdd(order, "NocturneOverheadChat.DrawGui", () => over.DrawGui, firstBind);
+            if (radar != null) SafeAdd(order, "NocturneRadar.DrawGui", () => radar.DrawGui, firstBind);
+            if (radial != null) SafeAdd(order, "NocturneRadial.DrawGui", () => radial.DrawGui, firstBind);
+            if (log != null) SafeAdd(order, "NocturneEventLog.DrawGui", () => log.DrawGui, firstBind);
+            if (replay != null) SafeAdd(order, "NocturneReplay.DrawGui", () => replay.DrawGui, firstBind);
+            if (chat != null) SafeAdd(order, "NocturneChatWindow.DrawGui", () => chat.DrawGui, firstBind);
+            SafeAdd(order, "NocturneToast.Draw", () => NocturneToast.Draw, firstBind);
+            SafeAdd(order, "NotifyBell.Draw", () => NotifyBell.Draw, firstBind);
+            if (btn != null) SafeAdd(order, "NocturneMenuButton.DrawGui", () => btn.DrawGui, firstBind);
+            SafeAdd(order, "CompatAlert.Draw", () => CompatAlert.Draw, firstBind);
 
+            if (firstBind) Chk($"BIND-BEFORE-TOARRAY count={order.Count}");
             DrawEntry[] next = order.ToArray();
             int[] errors = new int[next.Length];
             bool[] seen = new bool[next.Length];
@@ -214,6 +222,7 @@ public sealed class NocturneGuiHost : MonoBehaviour
                 }
             }
 
+            if (firstBind) Chk("BIND-BEFORE-COMMIT");
             _draw = next;
             _errs = errors;
             _seen = seen;
