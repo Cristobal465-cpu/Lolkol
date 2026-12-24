@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using BepInEx;
 using HarmonyLib;
 using InnerNet;
 using TMPro;
@@ -19,6 +24,13 @@ public sealed class NocturneHud : MonoBehaviour
 
     private static int _lobbyGameId = -1;
     private static float _lobbyStart = -1f;
+    private static int _lastFpsApplied = int.MinValue;
+    private static bool _vSyncApplied;
+
+    private static bool IsMobile =>
+        Application.isMobilePlatform
+        || Application.platform == RuntimePlatform.Android
+        || Application.platform == RuntimePlatform.IPhonePlayer;
 
     public void Update()
     {
@@ -32,10 +44,224 @@ public sealed class NocturneHud : MonoBehaviour
             _accum = 0f;
         }
 
-        Frame.Run();
+        HudDiag.RunFrame();
     }
 
-    private static readonly Guard Frame = new Guard("Update", MainThread.Drain, Keys, NocturnePet.Tick, QuickRejoin.Tick, ServerPicker.Tick);
+    public void FixedUpdate()
+    {
+        Steps++;
+        HudDiag.RunTicks();
+    }
+
+    internal static void LogTrackerError(string msg) => HudDiag.LogTrackerErr(msg);
+
+    private static class HudDiag
+    {
+        private struct Step
+        {
+            public string Name;
+            public Action Fn;
+        }
+
+        private static bool _cleared;
+        private static bool _skipLoaded;
+        private static readonly HashSet<string> _skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static Step[] _frameSteps;
+        private static bool[] _frameSeen;
+        private static int[] _frameErrs;
+        private static bool _frameInitErr;
+
+        private static Step[] _tickSteps;
+        private static bool[] _tickSeen;
+        private static int[] _tickErrs;
+        private static bool _tickInitErr;
+
+        private static readonly HashSet<string> _trackerMarks = new HashSet<string>();
+        private static bool _trackerErrLogged;
+
+        private static string ChkPath => Path.Combine(Paths.BepInExRootPath, "nocturne_hud_chk.txt");
+        private static string SkipPath => Path.Combine(Paths.BepInExRootPath, "nocturne_hud_skip.txt");
+
+        internal static void EnsureReady()
+        {
+            if (!_cleared)
+            {
+                _cleared = true;
+                try { File.WriteAllText(ChkPath, string.Empty); } catch { }
+                Chk("HUD-INIT");
+            }
+            if (!_skipLoaded)
+            {
+                _skipLoaded = true;
+                try
+                {
+                    if (File.Exists(SkipPath))
+                    {
+                        string[] lines = File.ReadAllLines(SkipPath);
+                        for (int i = 0; i < lines.Length; i++)
+                        {
+                            string s = lines[i].Trim();
+                            if (s.Length > 0 && !s.StartsWith("#"))
+                                _skip.Add(s);
+                        }
+                        if (_skip.Count > 0)
+                            Chk("SKIP-LOADED count=" + _skip.Count);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        internal static void Chk(string msg)
+        {
+            try { File.AppendAllText(ChkPath, msg + Environment.NewLine); } catch { }
+        }
+
+        internal static void MarkTrackerOnce(string tag)
+        {
+            EnsureReady();
+            if (_trackerMarks.Add(tag))
+                Chk("TRACKER " + tag);
+        }
+
+        internal static void LogTrackerErr(string msg)
+        {
+            EnsureReady();
+            if (_trackerErrLogged) return;
+            _trackerErrLogged = true;
+            Chk("TRACKER-ERR " + msg);
+            NocturnePlugin.Logger.LogWarning("[PingTracker] " + msg);
+        }
+
+        private static void InitFrame()
+        {
+            if (_frameSteps != null) return;
+            _frameSteps = new[]
+            {
+                new Step { Name = "MainThread.Drain", Fn = MainThread.Drain },
+                new Step { Name = "Keys", Fn = Keys },
+                new Step { Name = "NocturnePet.Tick", Fn = NocturnePet.Tick },
+                new Step { Name = "QuickRejoin.Tick", Fn = QuickRejoin.Tick },
+                new Step { Name = "ServerPicker.Tick", Fn = ServerPicker.Tick },
+            };
+            _frameSeen = new bool[_frameSteps.Length];
+            _frameErrs = new int[_frameSteps.Length];
+        }
+
+        private static void InitTicks()
+        {
+            if (_tickSteps != null) return;
+            _tickSteps = new[]
+            {
+                new Step { Name = "NocturneGate.Tick", Fn = NocturneGate.Tick },
+                new Step { Name = "ModHandshake.Tick", Fn = ModHandshake.Tick },
+                new Step { Name = "LockFps", Fn = LockFps },
+                new Step { Name = "VisualAssist.TickHud", Fn = Patches.VisualAssist.TickHud },
+                new Step { Name = "KillTick", Fn = KillTick },
+                new Step { Name = "NocturneInvisible.Tick", Fn = NocturneInvisible.Tick },
+                new Step { Name = "LobbyPhantom.Tick", Fn = LobbyPhantom.Tick },
+                new Step { Name = "Corpses.Tick", Fn = Corpses.Tick },
+                new Step { Name = "NocturneVentTp.AutoTick", Fn = NocturneVentTp.AutoTick },
+                new Step { Name = "NocturneVentTp.EnforceVentMode", Fn = NocturneVentTp.EnforceVentMode },
+                new Step { Name = "NocturneShield.Tick", Fn = NocturneShield.Tick },
+                new Step { Name = "NocturneVentKick.Tick", Fn = NocturneVentKick.Tick },
+                new Step { Name = "NocturneJail.Tick", Fn = NocturneJail.Tick },
+                new Step { Name = "NocturneColorAll.Tick", Fn = NocturneColorAll.Tick },
+                new Step { Name = "OutfitCycler.Tick", Fn = OutfitCycler.Tick },
+                new Step { Name = "NocturneColorReservations.RetrySave", Fn = NocturneColorReservations.RetrySave },
+                new Step { Name = "Platform.Tick", Fn = Platform.Tick },
+                new Step { Name = "TaskDrain.Tick", Fn = TaskDrain.Tick },
+                new Step { Name = "NocturneMeetingTools.Tick", Fn = NocturneMeetingTools.Tick },
+                new Step { Name = "VoteSpam.Tick", Fn = VoteSpam.Tick },
+                new Step { Name = "SmokeSpam.Tick", Fn = SmokeSpam.Tick },
+                new Step { Name = "LobbyHistory.Tick", Fn = LobbyHistory.Tick },
+                new Step { Name = "Dleks.Sync", Fn = Dleks.Sync },
+                new Step { Name = "NocturneXmas.Tick", Fn = NocturneXmas.Tick },
+                new Step { Name = "GhostStart.Tick", Fn = Patches.GhostStart.Tick },
+                new Step { Name = "NocturneForceRoles.TickGhosts", Fn = NocturneForceRoles.TickGhosts },
+                new Step { Name = "CooldownLock.Tick", Fn = CooldownLock.Tick },
+                new Step { Name = "NocturneAnimations.Tick", Fn = NocturneAnimations.Tick },
+                new Step { Name = "SyncGuard.Tick", Fn = SyncGuard.Tick },
+                new Step { Name = "NocturneRemoteLife.Tick", Fn = NocturneRemoteLife.Tick },
+            };
+            _tickSeen = new bool[_tickSteps.Length];
+            _tickErrs = new int[_tickSteps.Length];
+        }
+
+        internal static void RunFrame()
+        {
+            EnsureReady();
+            try { InitFrame(); }
+            catch (Exception e)
+            {
+                if (!_frameInitErr)
+                {
+                    _frameInitErr = true;
+                    Chk($"FRAME-INIT-ERR: {e.GetType().Name}: {e.Message}");
+                    NocturnePlugin.Logger.LogWarning($"[Update] InitFrame failed: {e}");
+                }
+                return;
+            }
+            RunList("Update", _frameSteps, _frameSeen, _frameErrs);
+        }
+
+        internal static void RunTicks()
+        {
+            EnsureReady();
+            try { InitTicks(); }
+            catch (Exception e)
+            {
+                if (!_tickInitErr)
+                {
+                    _tickInitErr = true;
+                    Chk($"TICK-INIT-ERR: {e.GetType().Name}: {e.Message}");
+                    NocturnePlugin.Logger.LogWarning($"[Tick] InitTicks failed: {e}");
+                }
+                return;
+            }
+            RunList("Tick", _tickSteps, _tickSeen, _tickErrs);
+        }
+
+        private static void RunList(string tag, Step[] steps, bool[] seen, int[] errs)
+        {
+            for (int i = 0; i < steps.Length; i++)
+            {
+                string name = steps[i].Name;
+                if (_skip.Contains(name))
+                {
+                    if (!seen[i])
+                    {
+                        seen[i] = true;
+                        Chk($"SKIP   [{tag}] {name}");
+                    }
+                    continue;
+                }
+
+                bool first = !seen[i];
+                if (first)
+                {
+                    seen[i] = true;
+                    Chk($"ENTER  [{tag}] {name}");
+                }
+
+                try
+                {
+                    steps[i].Fn();
+                    if (first) Chk($"OK     [{tag}] {name}");
+                }
+                catch (Exception e)
+                {
+                    if (first) Chk($"ERR    [{tag}] {name}: {e.GetType().Name}: {e.Message}");
+                    int count = errs[i];
+                    if (count < int.MaxValue)
+                        count = ++errs[i];
+                    if ((count & (count - 1)) == 0)
+                        NocturnePlugin.Logger.LogWarning($"[{tag}] {name} failed ({count}): {e}");
+                }
+            }
+        }
+    }
 
     private static void Keys()
     {
@@ -164,32 +390,54 @@ public sealed class NocturneHud : MonoBehaviour
         }
     }
 
-    private static readonly Guard Ticks = new Guard("Tick",
-        NocturneGate.Tick, ModHandshake.Tick, LockFps, Patches.VisualAssist.TickHud, KillTick, NocturneInvisible.Tick, LobbyPhantom.Tick,
-        Corpses.Tick, NocturneVentTp.AutoTick, NocturneVentTp.EnforceVentMode, NocturneShield.Tick, NocturneVentKick.Tick, NocturneJail.Tick,
-        NocturneColorAll.Tick, OutfitCycler.Tick, NocturneColorReservations.RetrySave, Platform.Tick, TaskDrain.Tick, NocturneMeetingTools.Tick, VoteSpam.Tick, SmokeSpam.Tick,
-        LobbyHistory.Tick, Dleks.Sync, NocturneXmas.Tick, Patches.GhostStart.Tick, NocturneForceRoles.TickGhosts, CooldownLock.Tick, NocturneAnimations.Tick, SyncGuard.Tick, NocturneRemoteLife.Tick);
-
-    public void FixedUpdate()
-    {
-        Steps++;
-        Ticks.Run();
-    }
-
     private static void LockFps()
     {
+        if (NocturneConfig.FpsLock30 == null || NocturneConfig.FpsCap == null)
+            return;
+
         int fps = NocturneConfig.FpsLock30.Value ? 30 : (NocturneConfig.FpsCap.Value >= 300 ? -1 : NocturneConfig.FpsCap.Value);
-        if (Application.targetFrameRate != fps || QualitySettings.vSyncCount != 0 || QualitySettings.maxQueuedFrames != 2)
+
+        if (!IsMobile)
         {
-            QualitySettings.vSyncCount = 0;
-            QualitySettings.maxQueuedFrames = 2;
-            Application.targetFrameRate = fps;
+            try
+            {
+                if (QualitySettings.vSyncCount != 0 || QualitySettings.maxQueuedFrames != 2)
+                {
+                    QualitySettings.vSyncCount = 0;
+                    QualitySettings.maxQueuedFrames = 2;
+                }
+            }
+            catch { }
+        }
+        else if (!_vSyncApplied)
+        {
+            _vSyncApplied = true;
+            try
+            {
+                if (QualitySettings.vSyncCount != 0)
+                    QualitySettings.vSyncCount = 0;
+            }
+            catch { }
+        }
+
+        if (_lastFpsApplied != fps || Application.targetFrameRate != fps)
+        {
+            try
+            {
+                Application.targetFrameRate = fps;
+                _lastFpsApplied = fps;
+            }
+            catch (Exception e)
+            {
+                _lastFpsApplied = fps;
+                NocturnePlugin.Logger.LogWarning($"[NocturneHud] targetFrameRate failed: {e.Message}");
+            }
         }
     }
 
     private static void KillTick()
     {
-        if (NocturneConfig.KillTimers.Value && ShipStatus.Instance != null && MeetingHud.Instance == null)
+        if (NocturneConfig.KillTimers != null && NocturneConfig.KillTimers.Value && ShipStatus.Instance != null && MeetingHud.Instance == null)
             Patches.KillTimers.Tick(Time.fixedDeltaTime);
     }
 
@@ -202,7 +450,7 @@ public sealed class NocturneHud : MonoBehaviour
         GameOverReason reason = GameManager.Instance.IsHideAndSeek()
             ? GameOverReason.HideAndSeek_CrewmatesByTimer
             : GameOverReason.CrewmatesByTask;
-        GameManager.Instance.RpcEndGame(reason, false);
+            GameManager.Instance.RpcEndGame(reason, false);
     }
 
     private static void FunKey(string msg) => NocturneToast.Push(NocturneText.T("Фан", "Fun"), msg, 2.5f, NocturneNotifyKind.Info);
@@ -239,6 +487,9 @@ public sealed class NocturneHud : MonoBehaviour
 
     private static void Shade(TMP_Text t)
     {
+        if (t == null || IsMobile || NocturneConfig.TrackerShade == null)
+            return;
+
         bool want = NocturneConfig.TrackerShade.Value && !NocturneConfig.Vanilla;
         int id = t.GetInstanceID();
         bool fresh = id != _shadeId;
@@ -250,6 +501,7 @@ public sealed class NocturneHud : MonoBehaviour
         if (fresh && !want)
             return;
 
+        try
         {
             Material m = t.fontMaterial;
             bool has = m != null && m.HasProperty("_UnderlayColor");
@@ -270,27 +522,35 @@ public sealed class NocturneHud : MonoBehaviour
                 t.fontMaterial = m;
                 t.UpdateMeshPadding();
             }
-        }    }
+        }
+        catch (Exception e)
+        {
+            HudDiag.LogTrackerErr("Shade failed: " + e.GetType().Name + ": " + e.Message);
+        }
+    }
 
     internal static void RenderTracker(PingTracker tracker)
     {
-        int step = (int)(Time.unscaledTime * GradSpeed);
-        if (step == _trackerStep && ReferenceEquals(tracker, _trackerSeen))
+        if (tracker == null || tracker.text == null)
             return;
 
-        if (tracker.text == null)
+        int step = (int)(Time.unscaledTime * GradSpeed);
+        if (step == _trackerStep && ReferenceEquals(tracker, _trackerSeen))
             return;
 
         _trackerStep = step;
         _trackerSeen = tracker;
 
+        HudDiag.MarkTrackerOnce("ENTER LowerTracker");
         LowerTracker(tracker);
+        HudDiag.MarkTrackerOnce("ENTER Shade");
         Shade(tracker.text);
 
         int ping = 0;
         if (AmongUsClient.Instance != null)
             ping = AmongUsClient.Instance.Ping;
 
+        HudDiag.MarkTrackerOnce("ENTER BuildLine");
         string text = BuildLine(ping);
 
         if (text == _lastTracker)
@@ -304,6 +564,7 @@ public sealed class NocturneHud : MonoBehaviour
         t.lineSpacing = -6f;
         t.overflowMode = TextOverflowModes.Overflow;
         t.text = text;
+        HudDiag.MarkTrackerOnce("OK");
     }
 
     private const int GradSteps = 32;
@@ -322,7 +583,7 @@ public sealed class NocturneHud : MonoBehaviour
     private static readonly string[] _lob = new string[GradSteps];
     private static readonly string[] _hostLbl = new string[GradSteps];
     private static string _gradLob;
-    private static readonly System.Collections.Generic.List<string> _segs = new System.Collections.Generic.List<string>(5);
+    private static readonly List<string> _segs = new List<string>(5);
     private static Color _gradKey;
     private static bool _gradReady;
 
@@ -341,7 +602,7 @@ public sealed class NocturneHud : MonoBehaviour
         return "<b>" + _brand[i] + "</b> " + _ver[i] + " " + _by[i];
     }
 
-    private static string Tint(System.Text.StringBuilder sb, string text, int p, int at, bool hot)
+    private static string Tint(StringBuilder sb, string text, int p, int at, bool hot)
     {
         string[] src = hot ? _hot : _dim;
         sb.Clear();
@@ -380,7 +641,7 @@ public sealed class NocturneHud : MonoBehaviour
             _dim[i] = ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(hh, Ui.Clamp01(ss * 0.94f), Ui.Clamp01(vv * 0.58f)));
         }
 
-        var sb = new System.Text.StringBuilder(64);
+        var sb = new StringBuilder(64);
         for (int p = 0; p < GradSteps; p++)
         {
             _brand[p] = Tint(sb, Brand, p, 0, true);
@@ -405,19 +666,18 @@ public sealed class NocturneHud : MonoBehaviour
         int i = Wrap(p);
 
         _segs.Add($"<b>{_brand[i]}</b> {_ver[i]} {_by[i]}");
-
         _segs.Add($"{_ping[i]} <mspace=0.56em><b><color=#FFFFFF>{ping,3}</color></b></mspace> {_ms[i]}");
 
-        if (NocturneConfig.ShowFps.Value)
+        if (NocturneConfig.ShowFps != null && NocturneConfig.ShowFps.Value)
             _segs.Add($"{_fps[i]} <mspace=0.56em><b><color=#FFFFFF>{CurrentFps,3}</color></b></mspace>");
 
-        if (NocturneConfig.ShowLobbyTimer.Value && TryLobbyTimer(out int remaining))
+        if (NocturneConfig.ShowLobbyTimer != null && NocturneConfig.ShowLobbyTimer.Value && TryLobbyTimer(out int remaining))
         {
             string value = $"{remaining / 60}:{remaining % 60:00}";
             _segs.Add($"{_lob[i]} <mspace=0.56em><b><color=#FFFFFF>{value}</color></b></mspace>");
         }
 
-        if (NocturneConfig.ShowHostLine.Value && ShipStatus.Instance != null && LobbyBehaviour.Instance == null)
+        if (NocturneConfig.ShowHostLine != null && NocturneConfig.ShowHostLine.Value && ShipStatus.Instance != null && LobbyBehaviour.Instance == null)
         {
             string host = HostName();
             if (host.Length > 0)
@@ -512,10 +772,25 @@ public sealed class NocturneHud : MonoBehaviour
 [HarmonyPatch(typeof(PingTracker), nameof(PingTracker.Update))]
 internal static class NocturnePingTrackerPatch
 {
+    private static bool _errLogged;
+
     public static bool Prefix(PingTracker __instance)
     {
+        if (__instance == null)
+            return true;
+        try
         {
             NocturneHud.RenderTracker(__instance);
             return false;
-        }    }
+        }
+        catch (Exception e)
+        {
+            if (!_errLogged)
+            {
+                _errLogged = true;
+                NocturneHud.LogTrackerError(e.GetType().Name + ": " + e.Message);
+            }
+            return true;
+        }
+    }
 }
