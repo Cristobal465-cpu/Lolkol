@@ -36,25 +36,25 @@ public sealed class NocturneMenuButton : MonoBehaviour
         if (_loaded)
             return;
         _loaded = true;
-        _x = NocturneConfig.MenuButtonX.Value;
-        _y = NocturneConfig.MenuButtonY.Value;
+        if (NocturneConfig.MenuButtonX != null) _x = NocturneConfig.MenuButtonX.Value;
+        if (NocturneConfig.MenuButtonY != null) _y = NocturneConfig.MenuButtonY.Value;
     }
 
     private static Rect Box()
-{
-    EnsurePos();
-    if (_x >= 0f && _y >= 0f)
-        return Ui.R(Ui.Clamp(_x, 2f, Ui.Max(2f, Screen.width - W - 2f)),
-                    Ui.Clamp(_y, 2f, Ui.Max(2f, Screen.height - H - 2f)), W, H);
-    return Ui.R(22f, HudManager.InstanceExists ? 160f : 220f, W, H);
-}
+    {
+        EnsurePos();
+        if (_x >= 0f && _y >= 0f)
+            return Ui.R(Ui.Clamp(_x, 2f, Ui.Max(2f, Screen.width - W - 2f)),
+                        Ui.Clamp(_y, 2f, Ui.Max(2f, Screen.height - H - 2f)), W, H);
+        return Ui.R(22f, HudManager.InstanceExists ? 160f : 220f, W, H);
+    }
 
     private static bool Visible()
-{
-    if (NocturneConfig.MenuButton == null || !NocturneConfig.MenuButton.Value || NocturneMenu.Rebinding)
-        return false;
-    return HudManager.InstanceExists || AtMainMenu();
-}
+    {
+        if (NocturneConfig.MenuButton == null || !NocturneConfig.MenuButton.Value || NocturneMenu.Rebinding)
+            return false;
+        return HudManager.InstanceExists || AtMainMenu();
+    }
 
     private static bool ReadPointer(out Vector2 gui, out bool down, out bool held, out bool up)
     {
@@ -112,8 +112,8 @@ public sealed class NocturneMenuButton : MonoBehaviour
             }
             else if (_dragging)
             {
-                NocturneConfig.MenuButtonX.Value = _x;
-                NocturneConfig.MenuButtonY.Value = _y;
+                if (NocturneConfig.MenuButtonX != null) NocturneConfig.MenuButtonX.Value = _x;
+                if (NocturneConfig.MenuButtonY != null) NocturneConfig.MenuButtonY.Value = _y;
             }
             _grabbing = false;
             _dragging = false;
@@ -131,26 +131,27 @@ public sealed class NocturneMenuButton : MonoBehaviour
             _dragging = true;
         if (_dragging)
         {
-            _x = Ui.Clamp(gui.x - _grab.x, 2f, Screen.width - W - 2f);
-            _y = Ui.Clamp(gui.y - _grab.y, 2f, Screen.height - H - 2f);
+            _x = Ui.Clamp(gui.x - _grab.x, 2f, Ui.Max(2f, Screen.width - W - 2f));
+            _y = Ui.Clamp(gui.y - _grab.y, 2f, Ui.Max(2f, Screen.height - H - 2f));
         }
     }
 
-    Event ev = Event.current;
-if (ev != null)
-{
-    try
+    internal void DrawGui()
     {
-        NocturnePet.DrawJoystick(ev);
-        NocturnePet.DrawPaint(ev);
-    }
-    catch { }
-}
-if (!Visible() || !NocturneStyle.Painting)
-    return;
-if (!EnsureStyles()) return;
+        Event ev = Event.current;
+        if (ev != null)
+        {
+            try
+            {
+                NocturnePet.DrawJoystick(ev);
+                NocturnePet.DrawPaint(ev);
+            }
+            catch { }
+        }
+        if (!Visible() || !NocturneStyle.Painting)
+            return;
+        if (!EnsureStyles()) return;
 
-        EnsureStyles();
         NocturnePalette p = NocturneStyle.Current;
         Color accent = Patches.NocturneLobbyTheme.LobbyAccent(p.Accent);
         bool open = NocturneMenu.Opened;
@@ -186,9 +187,10 @@ if (!EnsureStyles()) return;
         NocturneStyle.Tint = Ui.White;
     }
 
-    private void EnsureStyles()
+    private bool EnsureStyles()
     {
-        if (_label != null) return;
+        if (_label != null) return true;
+        if (GUI.skin == null || GUI.skin.label == null) return false;
         _label = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleLeft,
@@ -196,5 +198,6 @@ if (!EnsureStyles()) return;
             fontSize = 18
         };
         _label.normal.textColor = Ui.White;
+        return true;
     }
 }
