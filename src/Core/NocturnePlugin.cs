@@ -6,6 +6,8 @@ using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.Injection;
 using UnityEngine;
 using UnityEngine.Analytics;
 using UnityEngine.CrashReportHandler;
@@ -165,6 +167,62 @@ public sealed class NocturnePlugin : BasePlugin
         _harmonyRef = _harmony;
         Chk("AFTER  PatchAll");
 
+        bool registered = false;
+        try
+        {
+            Chk("PROBE 1 BEFORE Register");
+            ClassInjector.RegisterTypeInIl2Cpp<NocturneProbe>();
+            registered = true;
+            Chk("PROBE 1 OK");
+        }
+        catch (Exception ex)
+        {
+            Chk($"PROBE 1 ERR: {ex.GetType().Name} - {ex.Message}");
+        }
+
+        GameObject probeGo = null;
+        try
+        {
+            Chk("PROBE 2 BEFORE GameObject");
+            probeGo = new GameObject("NocturneProbeHost");
+            probeGo.SetActive(false);
+            UnityEngine.Object.DontDestroyOnLoad(probeGo);
+            Chk("PROBE 2 OK");
+        }
+        catch (Exception ex)
+        {
+            Chk($"PROBE 2 ERR: {ex.GetType().Name} - {ex.Message}");
+        }
+
+        try
+        {
+            Chk("PROBE 3 BEFORE go.AddComponent");
+            if (registered && probeGo != null)
+            {
+                probeGo.AddComponent(Il2CppType.Of<NocturneProbe>());
+                Chk("PROBE 3 OK");
+            }
+            else
+            {
+                Chk("PROBE 3 SKIP (sin registro o sin GameObject)");
+            }
+        }
+        catch (Exception ex)
+        {
+            Chk($"PROBE 3 ERR: {ex.GetType().Name} - {ex.Message}");
+        }
+
+        try
+        {
+            Chk("PROBE 4 BEFORE BasePlugin.AddComponent");
+            AddComponent<NocturneProbe>();
+            Chk("PROBE 4 OK");
+        }
+        catch (Exception ex)
+        {
+            Chk($"PROBE 4 ERR: {ex.GetType().Name} - {ex.Message}");
+        }
+
         // AddTracked<NocturneMusicPlayer>(); // Desactivado para Android
         AddTracked<DragPlayer>();
         AddTracked<Blackout>();
@@ -273,4 +331,9 @@ public sealed class NocturnePlugin : BasePlugin
         PerformanceReporting.enabled = false;
         CrashReportHandler.enableCaptureExceptions = false;
     }
+}
+
+public sealed class NocturneProbe : MonoBehaviour
+{
+    public NocturneProbe(IntPtr ptr) : base(ptr) { }
 }
