@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
@@ -42,11 +44,36 @@ public sealed class NocturnePlugin : BasePlugin
         }
     }
 
-    private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
+        private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
+
+    // Pega aquí el nombre exacto de la última línea "BEFORE ..." que salga en nocturne_chk.txt
+    private static readonly HashSet<string> SkipPatches = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // "Nocturne.Patches.NombreDeLaClase",
+    };
 
     private static void Chk(string step)
     {
         File.AppendAllText(ChkPath, step + "\n");
+    }
+
+    private static bool HasHarmonyPatch(Type type)
+    {
+        if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)
+            return true;
+
+        var methods = type.GetMethods(
+            BindingFlags.Static | BindingFlags.Instance |
+            BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.DeclaredOnly);
+
+        foreach (var m in methods)
+        {
+            if (m.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)
+                return true;
+        }
+
+        return false;
     }
 
 private void AddTracked<T>() where T : MonoBehaviour
@@ -60,6 +87,8 @@ private void AddTracked<T>() where T : MonoBehaviour
 
     public override void Load()
     {
+        File.WriteAllText(ChkPath, "START\n");
+        Chk("BEFORE Setup");
         NocturneDependencies.Setup();
         Logger = Log;
         NocturneDependencies.FlushLog();
@@ -67,21 +96,49 @@ private void AddTracked<T>() where T : MonoBehaviour
         Patches.ModRegistrationSpoof.Init();
         ErrLog.Start();
 
-        InstallHarmonyXNoiseFilter();
-        
-        File.WriteAllText(ChkPath, "START\n");
-Chk("BEFORE PatchAll");
-foreach (var type in AccessTools.GetTypesFromAssembly(typeof(NocturnePlugin).Assembly))
-{
-    if (type == null) continue;
-    Chk($"BEFORE {type.FullName}");
-    _harmony.CreateClassProcessor(type).Patch();
-    Chk($"AFTER  {type.FullName}");
-}
-_harmonyRef = _harmony;
-Chk("AFTER  PatchAll");
+        // Desactivado temporalmente para no ocultar warnings de HarmonyX
+        // InstallHarmonyXNoiseFilter();
 
-        AddTracked<NocturneMenu>();
+        Chk("BEFORE PatchAll");
+        foreach (var type in AccessTools.GetTypesFromAssembly(typeof(NocturnePlugin).Assembly))
+        {
+            if (type == null) continue;
+            string key = type.FullName ?? type.Name;
+
+            if (SkipPatches.Contains(key))
+            {
+                Chk($"SKIP   {key}");
+                continue;
+            }
+
+            bool isPatch;
+            try
+            {
+                isPatch = HasHarmonyPatch(type);
+            }
+            catch (Exception ex)
+            {
+                Chk($"ATTR_ERR {key}: {ex.GetType().Name} - {ex.Message}");
+                continue;
+            }
+
+            if (!isPatch) continue;
+
+            Chk($"BEFORE {key}");
+            try
+            {
+                _harmony.CreateClassProcessor(type).Patch();
+                Chk($"AFTER  {key}");
+            }
+            catch (Exception ex)
+            {
+                Chk($"ERR    {key}: {ex.GetType().Name} - {ex.Message}");
+            }
+        }
+        _harmonyRef = _harmony;
+        Chk("AFTER  PatchAll");
+
+        // AddTracked<NocturneMusicPlayer>(); // Desactivado para Android
         AddTracked<DragPlayer>();
         AddTracked<Blackout>();
         AddTracked<NocturneHud>();
@@ -114,7 +171,7 @@ Chk("AFTER  PatchAll");
         AddTracked<EndRole>();
         AddTracked<NocturneGlichRooms>();
         // AddTracked<NocturneMusicPlayer>(); // Desactivado para Android
-        AddTracked<NocturneDiscordPresence>();
+        // AddTracked<NocturneDiscordPresence>();
         AddTracked<NocturneSabotage>();
         AddTracked<CameraJammer>();
         AddTracked<NocturneGodMode>();
