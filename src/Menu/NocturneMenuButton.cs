@@ -41,19 +41,20 @@ public sealed class NocturneMenuButton : MonoBehaviour
     }
 
     private static Rect Box()
-    {
-        EnsurePos();
-        if (_x >= 0f && _y >= 0f)
-            return Ui.R(_x, _y, W, H);
-        return Ui.R(22f, HudManager.InstanceExists ? 70f : 112f, W, H);
-    }
+{
+    EnsurePos();
+    if (_x >= 0f && _y >= 0f)
+        return Ui.R(Ui.Clamp(_x, 2f, Ui.Max(2f, Screen.width - W - 2f)),
+                    Ui.Clamp(_y, 2f, Ui.Max(2f, Screen.height - H - 2f)), W, H);
+    return Ui.R(22f, HudManager.InstanceExists ? 160f : 220f, W, H);
+}
 
     private static bool Visible()
-    {
-        if (!NocturneConfig.MenuButton.Value || NocturneMenu.Rebinding)
-            return false;
-        return HudManager.InstanceExists || AtMainMenu();
-    }
+{
+    if (NocturneConfig.MenuButton == null || !NocturneConfig.MenuButton.Value || NocturneMenu.Rebinding)
+        return false;
+    return HudManager.InstanceExists || AtMainMenu();
+}
 
     private static bool ReadPointer(out Vector2 gui, out bool down, out bool held, out bool up)
     {
@@ -135,12 +136,19 @@ public sealed class NocturneMenuButton : MonoBehaviour
         }
     }
 
-    internal void DrawGui()
+    Event ev = Event.current;
+if (ev != null)
+{
+    try
     {
-        NocturnePet.DrawJoystick(Event.current);
-        NocturnePet.DrawPaint(Event.current);
-        if (!Visible() || !NocturneStyle.Painting)
-            return;
+        NocturnePet.DrawJoystick(ev);
+        NocturnePet.DrawPaint(ev);
+    }
+    catch { }
+}
+if (!Visible() || !NocturneStyle.Painting)
+    return;
+if (!EnsureStyles()) return;
 
         EnsureStyles();
         NocturnePalette p = NocturneStyle.Current;

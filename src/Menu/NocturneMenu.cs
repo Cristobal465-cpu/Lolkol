@@ -588,16 +588,20 @@ public sealed partial class NocturneMenu : MonoBehaviour
         }
 
         GUI.BeginGroup(shown);
-        NocturneStyle.Sync();
-        DrawWindow();
-        GUI.EndGroup();
-        NocturneStyle.Sync();
-        HandleWindowDrag(vw, vh);
-
-        NocturneStyle.Lazy = false;
-        NocturneStyle.Tint = prevColor;
-        GUI.matrix = prevMatrix;
-    }
+try
+{
+    NocturneStyle.Sync();
+    DrawWindow();
+}
+finally
+{
+    GUI.EndGroup();
+    NocturneStyle.Sync();
+    NocturneStyle.Lazy = false;
+    NocturneStyle.Tint = prevColor;
+    GUI.matrix = prevMatrix;
+}
+HandleWindowDrag(vw, vh);
 
     private int _winDrag;
     private Vector2 _winDragOff;
@@ -693,7 +697,7 @@ public sealed partial class NocturneMenu : MonoBehaviour
 
     private void CenterWindow(float vw, float vh)
     {
-        float w = _compact ? CompactW : Ui.Clamp(840f, MinW, vw);
+        float w = _compact ? CompactW : Ui.Clamp(840f, Ui.Min(MinW, vw), vw);
         float bodyH = _compact ? CompactH : Ui.Clamp(vh * 0.9f, Ui.Min(320f, vh), FullH);
         _window.m_Width = w;
         _h = bodyH;
