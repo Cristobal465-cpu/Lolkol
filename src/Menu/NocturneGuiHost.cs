@@ -1,14 +1,30 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using BepInEx;
 using UnityEngine;
 
 namespace Nocturne;
 
 public sealed class NocturneGuiHost : MonoBehaviour
 {
-    private Action[] _draw;
+    // Si nocturne_gui_chk.txt se queda en WARM-ENTER de alguno, ponlo en false.
+    private const bool WarmIcons = true;
+    private const bool WarmStyle = true;
+    private const bool WarmMenuBg = true;
+
+    private struct DrawEntry
+    {
+        public string Name;
+        public Action Fn;
+    }
+
+    private DrawEntry[] _draw;
     private int[] _errs;
+    private bool[] _seen;
     private float _bindNext;
+    private bool _chkCleared;
+    private readonly HashSet<string> _warmLogged = new HashSet<string>();
 
     private const float WarmDelay = 3f;
     private const float WarmGap = 0.05f;
@@ -17,13 +33,43 @@ public sealed class NocturneGuiHost : MonoBehaviour
 
     private float _warmAt = -1f;
     private float _warmNext;
+    private bool _iconsDone;
+    private bool _styleDone;
+    private bool _bgDone;
     private bool _warmed;
 
-    private void Awake() => useGUILayout = false;
+    private void Awake()
+    {
+        useGUILayout = false;
+        ChkClear();
+        Chk("HOST-AWAKE");
+    }
+
+    private void ChkClear()
+    {
+        if (_chkCleared) return;
+        _chkCleared = true;
+        try
+        {
+            string path = Path.Combine(Paths.BepInExRootPath, "nocturne_gui_chk.txt");
+            File.WriteAllText(path, string.Empty);
+        }
+        catch { }
+    }
+
+    private static void Chk(string msg)
+    {
+        try
+        {
+            string path = Path.Combine(Paths.BepInExRootPath, "nocturne_gui_chk.txt");
+            File.AppendAllText(path, msg + Environment.NewLine);
+        }
+        catch { }
+    }
 
     private void Update()
     {
-        if (_warmed) return;
+        if (_warmed || NocturneGate.Tripped) return;
         if (_warmAt < 0f)
         {
             _warmAt = Time.unscaledTime + WarmDelay;
@@ -38,118 +84,218 @@ public sealed class NocturneGuiHost : MonoBehaviour
 
         _warmNext = now + WarmGap;
 
-        if (NocturneIcons.WarmStep()) return;
-        if (NocturneStyle.WarmStep())
-            return;
-        if (NocturneMenuBg.WarmStep()) return;
+        if (WarmIcons && !_iconsDone)
+        {
+            if (SafeWarm("Icons", NocturneIcons.WarmStep)) return;
+            _iconsDone = true;
+        }
+        if (WarmStyle && !_styleDone)
+        {
+            if (SafeWarm("Style", NocturneStyle.WarmStep)) return;
+            _styleDone = true;
+        }
+        if (WarmMenuBg && !_bgDone)
+        {
+            if (SafeWarm("MenuBg", NocturneMenuBg.WarmStep)) return;
+            _bgDone = true;
+        }
 
         _warmed = true;
+        Chk("WARM-ALL-DONE");
+    }
+
+    private bool SafeWarm(string name, Func<bool> step)
+    {
+        bool first = _warmLogged.Add(name);
+        if (first) Chk($"WARM-ENTER {name}");
+        try
+        {
+            bool more = step();
+            if (first) Chk($"WARM-OK {name} more={more}");
+            return more;
+        }
+        catch (Exception e)
+        {
+            Chk($"WARM-ERR {name}: {e.GetType().Name}: {e.Message}");
+            NocturnePlugin.Logger.LogWarning($"[Warm] {name} failed: {e}");
+            return false;
+        }
+    }
+
+    private T SafeGet<T>() where T : Component
+    {
+        string typeName = typeof(T).Name;
+        try
+        {
+            return GetComponent<T>();
+        }
+        catch (Exception e)
+        {
+            Chk($"GET-ERR {typeName}: {e.GetType().Name}: {e.Message}");
+            NocturnePlugin.Logger.LogWarning($"[GUI] GetComponent<{typeName}> failed: {e}");
+            return null;
+        }
+    }
+
+    private static void SafeAdd(List<DrawEntry> order, string name, Func<Action> getter)
+    {
+        try
+        {
+            Action fn = getter();
+            if (fn != null)
+                order.Add(new DrawEntry { Name = name, Fn = fn });
+        }
+        catch (Exception e)
+        {
+            Chk($"BIND-ERR {name}: {e.GetType().Name}: {e.Message}");
+            NocturnePlugin.Logger.LogWarning($"[GUI] Bind {name} failed: {e}");
+        }
     }
 
     private void Bind()
     {
+        if (this == null || gameObject == null) return;
         if (_draw != null && Time.unscaledTime < _bindNext) return;
 
-        var menu = GetComponent<NocturneMenu>();
-        var tracers = GetComponent<NocturneTracers>();
-        var over = GetComponent<NocturneOverheadChat>();
-        var radar = GetComponent<NocturneRadar>();
-        var radial = GetComponent<NocturneRadial>();
-        var log = GetComponent<NocturneEventLog>();
-        var replay = GetComponent<NocturneReplay>();
-        var chat = GetComponent<NocturneChatWindow>();
-        var btn = GetComponent<NocturneMenuButton>();
+        bool firstBind = _draw == null;
+        if (firstBind) Chk("BIND-ENTER");
 
-        bool complete = menu != null && tracers != null && over != null && radar != null
-            && radial != null && log != null && replay != null && chat != null && btn != null;
-        _bindNext = complete ? float.PositiveInfinity : Time.unscaledTime + 2f;
-
-        var order = new List<Action>(16);
-        order.Add(ActiveHud.Drag);
-        order.Add(RangeRings.Draw);
-        if (menu != null)
-            order.Add(menu.DrawGui);
-        if (tracers != null) order.Add(tracers.DrawGui);
-        order.Add(ViperTimers.Draw);
-        order.Add(ActiveHud.Draw);
-        if (over != null)
-            order.Add(over.DrawGui);
-        if (radar != null) order.Add(radar.DrawGui);
-        if (radial != null)
-            order.Add(radial.DrawGui);
-        if (log != null) order.Add(log.DrawGui);
-        if (replay != null) order.Add(replay.DrawGui);
-        if (chat != null)
-            order.Add(chat.DrawGui);
-        order.Add(NocturneToast.Draw);
-        order.Add(NotifyBell.Draw);
-        if (btn != null) order.Add(btn.DrawGui);
-        order.Add(CompatAlert.Draw);
-
-        Action[] next = order.ToArray();
-        int[] errors = new int[next.Length];
-        if (_draw != null)
+        try
         {
-            for (int i = 0; i < next.Length; i++)
+            var menu = SafeGet<NocturneMenu>();
+            var tracers = SafeGet<NocturneTracers>();
+            var over = SafeGet<NocturneOverheadChat>();
+            var radar = SafeGet<NocturneRadar>();
+            var radial = SafeGet<NocturneRadial>();
+            var log = SafeGet<NocturneEventLog>();
+            var replay = SafeGet<NocturneReplay>();
+            var chat = SafeGet<NocturneChatWindow>();
+            var btn = SafeGet<NocturneMenuButton>();
+
+            bool complete = menu != null && tracers != null && over != null && radar != null
+                && radial != null && log != null && replay != null && chat != null && btn != null;
+            _bindNext = complete ? float.PositiveInfinity : Time.unscaledTime + 3f;
+
+            var order = new List<DrawEntry>(16);
+            SafeAdd(order, "ActiveHud.Drag", () => ActiveHud.Drag);
+            SafeAdd(order, "RangeRings.Draw", () => RangeRings.Draw);
+            if (menu != null) SafeAdd(order, "NocturneMenu.DrawGui", () => menu.DrawGui);
+            if (tracers != null) SafeAdd(order, "NocturneTracers.DrawGui", () => tracers.DrawGui);
+            SafeAdd(order, "ViperTimers.Draw", () => ViperTimers.Draw);
+            SafeAdd(order, "ActiveHud.Draw", () => ActiveHud.Draw);
+            if (over != null) SafeAdd(order, "NocturneOverheadChat.DrawGui", () => over.DrawGui);
+            if (radar != null) SafeAdd(order, "NocturneRadar.DrawGui", () => radar.DrawGui);
+            if (radial != null) SafeAdd(order, "NocturneRadial.DrawGui", () => radial.DrawGui);
+            if (log != null) SafeAdd(order, "NocturneEventLog.DrawGui", () => log.DrawGui);
+            if (replay != null) SafeAdd(order, "NocturneReplay.DrawGui", () => replay.DrawGui);
+            if (chat != null) SafeAdd(order, "NocturneChatWindow.DrawGui", () => chat.DrawGui);
+            SafeAdd(order, "NocturneToast.Draw", () => NocturneToast.Draw);
+            SafeAdd(order, "NotifyBell.Draw", () => NotifyBell.Draw);
+            if (btn != null) SafeAdd(order, "NocturneMenuButton.DrawGui", () => btn.DrawGui);
+            SafeAdd(order, "CompatAlert.Draw", () => CompatAlert.Draw);
+
+            DrawEntry[] next = order.ToArray();
+            int[] errors = new int[next.Length];
+            bool[] seen = new bool[next.Length];
+
+            if (_draw != null && _errs != null && _seen != null)
             {
-                for (int j = 0; j < _draw.Length; j++)
+                for (int i = 0; i < next.Length; i++)
                 {
-                    if (next[i] == _draw[j])
+                    for (int j = 0; j < _draw.Length; j++)
                     {
-                        errors[i] = _errs[j];
-                        break;
+                        if (next[i].Fn == _draw[j].Fn)
+                        {
+                            errors[i] = _errs[j];
+                            seen[i] = _seen[j];
+                            break;
+                        }
                     }
                 }
             }
+
+            _draw = next;
+            _errs = errors;
+            _seen = seen;
+
+            if (firstBind) Chk($"BIND-OK count={next.Length} complete={complete} menu={(menu != null)} btn={(btn != null)}");
         }
-        _draw = next;
-        _errs = errors;
+        catch (Exception e)
+        {
+            _bindNext = Time.unscaledTime + 3f;
+            Chk($"BIND-FATAL: {e.GetType().Name}: {e.Message}");
+            NocturnePlugin.Logger.LogWarning($"[GUI] Bind failed: {e}");
+        }
     }
 
     public void OnGUI()
     {
-        if (NocturneGate.Tripped) return;
-        Bind();
-        if (_draw == null) return;
+        if (NocturneGate.Tripped || this == null || gameObject == null) return;
 
         Event ev = Event.current;
-        if (ev != null)
-        {
-            EventType et = ev.type;
-            if (et != EventType.Repaint && et != EventType.MouseDown && et != EventType.MouseUp
-                && et != EventType.MouseDrag && et != EventType.ScrollWheel && et != EventType.KeyDown)
-                return;
-        }
+        if (ev == null) return;
 
-        NocturneStyle.BeginPass();
+        EventType et = ev.type;
+        if (et != EventType.Repaint && et != EventType.MouseDown && et != EventType.MouseUp
+            && et != EventType.MouseDrag && et != EventType.ScrollWheel && et != EventType.KeyDown)
+            return;
+
+        Bind();
+        if (_draw == null || _draw.Length == 0) return;
 
         Matrix4x4 m = GUI.matrix;
-        Color c = NocturneStyle.Tint;
+        Color c;
+        try
+        {
+            NocturneStyle.BeginPass();
+            c = NocturneStyle.Tint;
+        }
+        catch (Exception e)
+        {
+            Chk($"STYLE-BEGIN-ERR: {e.GetType().Name}: {e.Message}");
+            return;
+        }
 
         for (int i = 0; i < _draw.Length; i++)
         {
+            bool first = !_seen[i];
+            if (first)
+            {
+                _seen[i] = true;
+                Chk($"GUI-ENTER {_draw[i].Name}");
+            }
+
             try
             {
-                _draw[i]();
+                _draw[i].Fn();
+                if (first) Chk($"GUI-OK {_draw[i].Name}");
             }
             catch (Exception e)
             {
                 if (e.GetType().FullName == "UnityEngine.ExitGUIException")
                     throw;
+                if (first) Chk($"GUI-ERR {_draw[i].Name}: {e.GetType().Name}: {e.Message}");
                 int count = _errs[i];
                 if (count < int.MaxValue)
                     count = ++_errs[i];
                 if ((count & (count - 1)) == 0)
-                    NocturnePlugin.Logger.LogWarning($"[GUI] {_draw[i].Method.DeclaringType?.Name}.{_draw[i].Method.Name} failed ({count}): {e}");
+                    NocturnePlugin.Logger.LogWarning($"[GUI] {_draw[i].Name} failed ({count}): {e}");
             }
             finally
             {
-                GUI.matrix = m;
-                NocturneStyle.Lazy = false;
-                NocturneStyle.ClipH = -1f;
-                NocturneStyle.Flush();
-                NocturneStyle.Restore(c);
-                NocturneStyle.ResetMouse();
+                try
+                {
+                    GUI.matrix = m;
+                    NocturneStyle.Lazy = false;
+                    NocturneStyle.ClipH = -1f;
+                    NocturneStyle.Flush();
+                    NocturneStyle.Restore(c);
+                    NocturneStyle.ResetMouse();
+                }
+                catch (Exception e)
+                {
+                    if (first) Chk($"FLUSH-ERR {_draw[i].Name}: {e.GetType().Name}: {e.Message}");
+                }
             }
         }
     }
