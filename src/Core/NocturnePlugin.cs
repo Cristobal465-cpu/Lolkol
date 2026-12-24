@@ -48,9 +48,9 @@ public sealed class NocturnePlugin : BasePlugin
 
     // Pega aquí el nombre exacto de la última línea "BEFORE ..." que salga en nocturne_chk.txt
     private static readonly HashSet<string> SkipPatches = new HashSet<string>(StringComparer.Ordinal)
-    {
-        // "Nocturne.Patches.NombreDeLaClase",
-    };
+{
+    "Nocturne.Patches.ModProtocolVersionPatch",
+};
 
     private static void Chk(string step)
     {
