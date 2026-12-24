@@ -64,11 +64,6 @@ public sealed class NocturnePlugin : BasePlugin
         }
     }
 
-    private static void Chk(string step)
-    {
-        File.AppendAllText(ChkPath, step + "\n");
-        }    
-
     private static bool HasHarmonyPatch(Type type)
     {
         if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)
@@ -90,11 +85,25 @@ public sealed class NocturnePlugin : BasePlugin
 
 private void AddTracked<T>() where T : MonoBehaviour
 {
-    Chk($"BEFORE AddTracked<{typeof(T).Name}>");
-    T comp = AddComponent<T>();
-    if (comp != null)
-        _components.Add(comp);
-    Chk($"AFTER  AddTracked<{typeof(T).Name}>");
+    string name = typeof(T).Name;
+    if (SkipPatches.Contains(name))
+    {
+        Chk($"SKIP   AddTracked<{name}>");
+        return;
+    }
+
+    Chk($"BEFORE AddTracked<{name}>");
+    try
+    {
+        T comp = AddComponent<T>();
+        if (comp != null)
+            _components.Add(comp);
+        Chk($"AFTER  AddTracked<{name}>");
+    }
+    catch (Exception ex)
+    {
+        Chk($"ERR    AddTracked<{name}>: {ex.GetType().Name} - {ex.Message}");
+    }
 }
 
     public override void Load()
@@ -110,9 +119,9 @@ private void AddTracked<T>() where T : MonoBehaviour
 
         // Desactivado temporalmente para no ocultar warnings de HarmonyX
         // InstallHarmonyXNoiseFilter();
-        
+
         LoadExtraSkips();
-        Chk("BEFORE PatchAll");
+        Chk("BEFORE PatchAll");    
         foreach (var type in AccessTools.GetTypesFromAssembly(typeof(NocturnePlugin).Assembly))
         {
             if (type == null) continue;
