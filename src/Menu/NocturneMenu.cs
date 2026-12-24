@@ -587,7 +587,6 @@ public sealed partial class NocturneMenu : MonoBehaviour
             _bgScale = scale;
         }
 
-        GUI.BeginGroup(shown);
         try
         {
             GUI.BeginGroup(shown);
