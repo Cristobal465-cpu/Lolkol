@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
@@ -22,11 +23,13 @@ public sealed class NocturnePlugin : BasePlugin
     public const string PluginName = "Nocturne";
     public const string PluginVersion = "1.4.2";
 
+    internal static NocturnePlugin Instance { get; private set; }
     internal static ManualLogSource Logger { get; private set; }
 
     private readonly Harmony _harmony = new Harmony(PluginId);
     private static Harmony _harmonyRef;
     private static readonly List<Behaviour> _components = new List<Behaviour>();
+    private static bool _bootstrapped;
 
     internal static void Disable()
     {
@@ -115,8 +118,9 @@ public sealed class NocturnePlugin : BasePlugin
 
     public override void Load()
     {
+        Instance = this;
         File.WriteAllText(ChkPath, "START\n");
-        Chk("BEFORE Setup");
+        Chk($"BEFORE Setup thread={Thread.CurrentThread.ManagedThreadId}");
         NocturneDependencies.Setup();
         Logger = Log;
         NocturneDependencies.FlushLog();
@@ -166,61 +170,106 @@ public sealed class NocturnePlugin : BasePlugin
         }
         _harmonyRef = _harmony;
         Chk("AFTER  PatchAll");
+        Chk("WAIT FOR MainMenuManager.Start");
+
+        Logger.LogInfo($"{PluginName} {PluginVersion} hooks loaded, waiting for MainMenuManager.Start.");
+    }
+
+    internal void BootstrapComponents()
+    {
+        if (_bootstrapped) return;
+        _bootstrapped = true;
+
+        Chk($"DEFER 0 ENTER MainMenuManager.Start thread={Thread.CurrentThread.ManagedThreadId}");
 
         bool registered = false;
         try
         {
-            Chk("PROBE 1 BEFORE Register");
+            Chk("DEFER 1 BEFORE Register");
             ClassInjector.RegisterTypeInIl2Cpp<NocturneProbe>();
             registered = true;
-            Chk("PROBE 1 OK");
+            Chk("DEFER 1 OK");
         }
         catch (Exception ex)
         {
-            Chk($"PROBE 1 ERR: {ex.GetType().Name} - {ex.Message}");
+            Chk($"DEFER 1 ERR: {ex.GetType().Name} - {ex.Message}");
         }
 
         GameObject probeGo = null;
         try
         {
-            Chk("PROBE 2 BEFORE GameObject");
+            Chk("DEFER 2 BEFORE new GameObject");
             probeGo = new GameObject("NocturneProbeHost");
-            probeGo.SetActive(false);
-            UnityEngine.Object.DontDestroyOnLoad(probeGo);
-            Chk("PROBE 2 OK");
+            Chk("DEFER 2 OK");
         }
         catch (Exception ex)
         {
-            Chk($"PROBE 2 ERR: {ex.GetType().Name} - {ex.Message}");
+            Chk($"DEFER 2 ERR: {ex.GetType().Name} - {ex.Message}");
         }
 
         try
         {
-            Chk("PROBE 3 BEFORE go.AddComponent");
-            if (registered && probeGo != null)
+            Chk("DEFER 3 BEFORE SetActive");
+            if (probeGo != null)
             {
-                probeGo.AddComponent(Il2CppType.Of<NocturneProbe>());
-                Chk("PROBE 3 OK");
+                probeGo.SetActive(false);
+                Chk("DEFER 3 OK");
             }
             else
             {
-                Chk("PROBE 3 SKIP (sin registro o sin GameObject)");
+                Chk("DEFER 3 SKIP");
             }
         }
         catch (Exception ex)
         {
-            Chk($"PROBE 3 ERR: {ex.GetType().Name} - {ex.Message}");
+            Chk($"DEFER 3 ERR: {ex.GetType().Name} - {ex.Message}");
         }
 
         try
         {
-            Chk("PROBE 4 BEFORE BasePlugin.AddComponent");
-            AddComponent<NocturneProbe>();
-            Chk("PROBE 4 OK");
+            Chk("DEFER 4 BEFORE DontDestroyOnLoad");
+            if (probeGo != null)
+            {
+                UnityEngine.Object.DontDestroyOnLoad(probeGo);
+                Chk("DEFER 4 OK");
+            }
+            else
+            {
+                Chk("DEFER 4 SKIP");
+            }
         }
         catch (Exception ex)
         {
-            Chk($"PROBE 4 ERR: {ex.GetType().Name} - {ex.Message}");
+            Chk($"DEFER 4 ERR: {ex.GetType().Name} - {ex.Message}");
+        }
+
+        try
+        {
+            Chk("DEFER 5 BEFORE go.AddComponent");
+            if (registered && probeGo != null)
+            {
+                probeGo.AddComponent(Il2CppType.Of<NocturneProbe>());
+                Chk("DEFER 5 OK");
+            }
+            else
+            {
+                Chk("DEFER 5 SKIP");
+            }
+        }
+        catch (Exception ex)
+        {
+            Chk($"DEFER 5 ERR: {ex.GetType().Name} - {ex.Message}");
+        }
+
+        try
+        {
+            Chk("DEFER 6 BEFORE BasePlugin.AddComponent");
+            AddComponent<NocturneProbe>();
+            Chk("DEFER 6 OK");
+        }
+        catch (Exception ex)
+        {
+            Chk($"DEFER 6 ERR: {ex.GetType().Name} - {ex.Message}");
         }
 
         // AddTracked<NocturneMusicPlayer>(); // Desactivado para Android
@@ -279,7 +328,7 @@ public sealed class NocturnePlugin : BasePlugin
         NocturneGate.Init();
         Chk("AFTER  NocturneGate.Init");
 
-        Logger.LogInfo($"{PluginName} {PluginVersion} loaded.");
+        Logger.LogInfo($"{PluginName} {PluginVersion} components loaded.");
     }
 
     private static void InstallHarmonyXNoiseFilter()
@@ -330,6 +379,15 @@ public sealed class NocturnePlugin : BasePlugin
         Analytics.limitUserTracking = true;
         PerformanceReporting.enabled = false;
         CrashReportHandler.enableCaptureExceptions = false;
+    }
+}
+
+[HarmonyPatch(typeof(MainMenuManager), "Start")]
+internal static class NocturneBootstrapPatch
+{
+    public static void Postfix()
+    {
+        NocturnePlugin.Instance?.BootstrapComponents();
     }
 }
 
