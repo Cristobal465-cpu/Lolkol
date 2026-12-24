@@ -44,7 +44,7 @@ public sealed class NocturnePlugin : BasePlugin
         }
     }
 
-            private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
+    private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
     private static readonly string SkipPath = Path.Combine(Paths.BepInExRootPath, "nocturne_skip.txt");
 
     private static readonly HashSet<string> SkipPatches = new HashSet<string>(StringComparer.Ordinal)
@@ -63,6 +63,11 @@ public sealed class NocturnePlugin : BasePlugin
                 SkipPatches.Add(line);
         }
     }
+
+    private static void Chk(string step)
+    {
+        File.AppendAllText(ChkPath, step + "\n");
+        }    
 
     private static bool HasHarmonyPatch(Type type)
     {
