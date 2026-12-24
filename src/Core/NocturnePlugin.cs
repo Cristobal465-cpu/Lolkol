@@ -64,6 +64,11 @@ public sealed class NocturnePlugin : BasePlugin
         }
     }
 
+    private static void Chk(string step)
+    {
+        File.AppendAllText(ChkPath, step + "\n");
+    }
+
     private static bool HasHarmonyPatch(Type type)
     {
         if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)
@@ -83,28 +88,28 @@ public sealed class NocturnePlugin : BasePlugin
         return false;
     }
 
-private void AddTracked<T>() where T : MonoBehaviour
-{
-    string name = typeof(T).Name;
-    if (SkipPatches.Contains(name))
+    private void AddTracked<T>() where T : MonoBehaviour
     {
-        Chk($"SKIP   AddTracked<{name}>");
-        return;
-    }
+        string name = typeof(T).Name;
+        if (SkipPatches.Contains(name))
+        {
+            Chk($"SKIP   AddTracked<{name}>");
+            return;
+        }
 
-    Chk($"BEFORE AddTracked<{name}>");
-    try
-    {
-        T comp = AddComponent<T>();
-        if (comp != null)
-            _components.Add(comp);
-        Chk($"AFTER  AddTracked<{name}>");
+        Chk($"BEFORE AddTracked<{name}>");
+        try
+        {
+            T comp = AddComponent<T>();
+            if (comp != null)
+                _components.Add(comp);
+            Chk($"AFTER  AddTracked<{name}>");
+        }
+        catch (Exception ex)
+        {
+            Chk($"ERR    AddTracked<{name}>: {ex.GetType().Name} - {ex.Message}");
+        }
     }
-    catch (Exception ex)
-    {
-        Chk($"ERR    AddTracked<{name}>: {ex.GetType().Name} - {ex.Message}");
-    }
-}
 
     public override void Load()
     {
@@ -121,7 +126,7 @@ private void AddTracked<T>() where T : MonoBehaviour
         // InstallHarmonyXNoiseFilter();
 
         LoadExtraSkips();
-        Chk("BEFORE PatchAll");    
+        Chk("BEFORE PatchAll");
         foreach (var type in AccessTools.GetTypesFromAssembly(typeof(NocturnePlugin).Assembly))
         {
             if (type == null) continue;
@@ -213,8 +218,8 @@ private void AddTracked<T>() where T : MonoBehaviour
         AddTracked<CompatAlert>();
 
         Chk("BEFORE NocturneGate.Init");
-NocturneGate.Init();
-Chk("AFTER  NocturneGate.Init");
+        NocturneGate.Init();
+        Chk("AFTER  NocturneGate.Init");
 
         Logger.LogInfo($"{PluginName} {PluginVersion} loaded.");
     }
