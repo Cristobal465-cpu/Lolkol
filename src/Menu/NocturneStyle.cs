@@ -36,6 +36,13 @@ internal sealed class NocturnePalette
 
 internal static class NocturneStyle
 {
+    private struct CornerSet
+    {
+        public GUIStyle TL;
+        public GUIStyle TR;
+        public GUIStyle BL;
+        public GUIStyle BR;
+    }
 
     private static Color Soft(Color a) => Ui.C(a.r * 0.34f, a.g * 0.34f, a.b * 0.34f, 1f);
 
@@ -82,7 +89,13 @@ internal static class NocturneStyle
     private static GUIStyle _texStyle;
     private static readonly Dictionary<int, Texture2D> RoundedTex = new Dictionary<int, Texture2D>();
     private static readonly Dictionary<int, GUIStyle> RoundedStyles = new Dictionary<int, GUIStyle>();
-    private static readonly Dictionary<int, GUIStyle> StrokeStyles = new Dictionary<int, GUIStyle>();
+    private static readonly Dictionary<int, CornerSet> FillCorners = new Dictionary<int, CornerSet>();
+    private static readonly Dictionary<int, CornerSet> StrokeCorners = new Dictionary<int, CornerSet>();
+
+    private static bool _roLeft = true;
+    private static bool _roRight = true;
+    private static bool _roTop = true;
+    private static bool _roBottom = true;
 
     internal static int ThemeCount => Themes.Length;
     internal static NocturnePalette ThemeAt(int i) => Themes[Ui.Clamp(i, 0, Themes.Length - 1)];
@@ -190,7 +203,6 @@ internal static class NocturneStyle
 
     internal static Texture2D Solid(Color c)
     {
-
         var t = new Texture2D(1, 1, TextureFormat.RGBA32, false)
         {
             hideFlags = HideFlags.HideAndDontSave,
@@ -199,6 +211,16 @@ internal static class NocturneStyle
         t.SetPixel(0, 0, c);
         t.Apply();
         return t;
+    }
+
+    private static GUIStyle EnsureFill()
+    {
+        if (_fill == null)
+        {
+            _fill = new GUIStyle();
+            _fill.normal.background = White;
+        }
+        return _fill;
     }
 
     internal static void ClampWindow(ref Rect win, float sw, float sh, float minW, float minH)
@@ -328,29 +350,19 @@ internal static class NocturneStyle
             return;
         if (Off(r))
             return;
-        if (_fill == null)
-        {
-            _fill = new GUIStyle();
-            _fill.normal.background = White;
-        }
 
         Color prev = _tint;
         if (c.a * prev.a < 0.004f)
             return;
         Use(Ui.C(c.r, c.g, c.b, c.a * prev.a));
-        GUI.Box(r, Blank, _fill);
+        GUI.Box(r, Blank, EnsureFill());
         Done(prev);
     }
 
     internal static void FillRaw(Rect r)
     {
-        if (_fill == null)
-        {
-            _fill = new GUIStyle();
-            _fill.normal.background = White;
-        }
         Flush();
-        GUI.Box(r, Blank, _fill);
+        GUI.Box(r, Blank, EnsureFill());
     }
 
     internal static bool Lite;
@@ -364,11 +376,42 @@ internal static class NocturneStyle
             return;
         }
         if (Off(r)) return;
+        float w = r.m_Width;
+        float h = r.m_Height;
+        if (w <= 0f || h <= 0f) return;
+
         Color prev = _tint;
         if (c.a * prev.a < 0.004f) return;
-        GUIStyle st = RoundedStyle(radius);
+
+        int rad = Ui.Clamp(radius, 0, 40);
+        int maxRad = Ui.FloorToInt(Ui.Min(w, h) * 0.5f);
+        if (rad > maxRad) rad = maxRad;
+        if (rad < 2)
+        {
+            Fill(r, c);
+            return;
+        }
+
+        CornerSet cs = GetFillCorners(rad);
+        GUIStyle fill = EnsureFill();
+        float x = r.m_XMin;
+        float y = r.m_YMin;
+        float rf = rad;
+        float innerW = w - rf * 2f;
+        float innerH = h - rf * 2f;
+
         Use(Ui.C(c.r, c.g, c.b, c.a * prev.a));
-        GUI.Box(r, Blank, st);
+        GUI.Box(Ui.R(x, y, rf, rf), Blank, cs.TL);
+        GUI.Box(Ui.R(x + w - rf, y, rf, rf), Blank, cs.TR);
+        GUI.Box(Ui.R(x, y + h - rf, rf, rf), Blank, cs.BL);
+        GUI.Box(Ui.R(x + w - rf, y + h - rf, rf, rf), Blank, cs.BR);
+        if (innerW > 0f)
+        {
+            GUI.Box(Ui.R(x + rf, y, innerW, rf), Blank, fill);
+            GUI.Box(Ui.R(x + rf, y + h - rf, innerW, rf), Blank, fill);
+        }
+        if (innerH > 0f)
+            GUI.Box(Ui.R(x, y + rf, w, innerH), Blank, fill);
         Done(prev);
     }
 
@@ -381,11 +424,84 @@ internal static class NocturneStyle
         {
             int r = Ui.Clamp(WarmRadii[_warmAt], 2, 40);
             _warmAt++;
-            if (RoundedTex.ContainsKey(r)) continue;
-            RoundedStyle(r);
+            if (FillCorners.ContainsKey(r)) continue;
+            GetFillCorners(r);
             return true;
         }
         return false;
+    }
+
+    private static CornerSet GetFillCorners(int radius)
+    {
+        if (FillCorners.TryGetValue(radius, out CornerSet cs)
+            && cs.TL != null && cs.TR != null && cs.BL != null && cs.BR != null)
+            return cs;
+
+        cs = new CornerSet
+        {
+            TL = BuildCornerStyle(radius, 0, false, false, true),
+            TR = BuildCornerStyle(radius, 0, false, true, true),
+            BL = BuildCornerStyle(radius, 0, false, false, false),
+            BR = BuildCornerStyle(radius, 0, false, true, false),
+        };
+        FillCorners[radius] = cs;
+        return cs;
+    }
+
+    private static CornerSet GetStrokeCorners(int radius, int thickness)
+    {
+        int key = radius * 16 + thickness;
+        if (StrokeCorners.TryGetValue(key, out CornerSet cs)
+            && cs.TL != null && cs.TR != null && cs.BL != null && cs.BR != null)
+            return cs;
+
+        cs = new CornerSet
+        {
+            TL = BuildCornerStyle(radius, thickness, true, false, true),
+            TR = BuildCornerStyle(radius, thickness, true, true, true),
+            BL = BuildCornerStyle(radius, thickness, true, false, false),
+            BR = BuildCornerStyle(radius, thickness, true, true, false),
+        };
+        StrokeCorners[key] = cs;
+        return cs;
+    }
+
+    private static GUIStyle BuildCornerStyle(int radius, int thickness, bool stroke, bool right, bool top)
+    {
+        var t = new Texture2D(radius, radius, TextureFormat.RGBA32, false)
+        {
+            hideFlags = HideFlags.HideAndDontSave,
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+
+        var px = new Color32[radius * radius];
+        float cx = right ? 0f : radius;
+        float cy = top ? 0f : radius;
+        float midR = radius - thickness * 0.5f;
+        float halfW = thickness * 0.5f;
+
+        for (int y = 0; y < radius; y++)
+        {
+            float dy = y + 0.5f - cy;
+            float dy2 = dy * dy;
+            for (int x = 0; x < radius; x++)
+            {
+                float dx = x + 0.5f - cx;
+                float dist = Ui.Sqrt(dx * dx + dy2);
+                float a = stroke
+                    ? Ui.Clamp01(halfW + 0.5f - Ui.Abs(dist - midR))
+                    : Ui.Clamp01(radius - dist + 0.5f);
+                px[y * radius + x] = new Color32(255, 255, 255, (byte)Ui.RoundToInt(a * 255f));
+            }
+        }
+
+        t.SetPixels32(px);
+        t.Apply();
+
+        var s = new GUIStyle();
+        s.normal.background = t;
+        return s;
     }
 
     internal static GUIStyle RoundedStyle(int radius)
@@ -396,7 +512,6 @@ internal static class NocturneStyle
 
         s = new GUIStyle();
         s.normal.background = RoundedTexture(radius);
-        s.border = Offset(radius, radius, radius, radius);
         RoundedStyles[radius] = s;
         return s;
     }
@@ -449,56 +564,63 @@ internal static class NocturneStyle
         }
         if (Off(r))
             return;
+        float w = r.m_Width;
+        float h = r.m_Height;
+        if (w <= 0f || h <= 0f)
+            return;
+
         Color prev = _tint;
         if (c.a * prev.a < 0.004f)
             return;
-        radius = Ui.Clamp(radius, 3, 40);
-        thickness = Ui.Clamp(thickness, 1, 6);
-        int key = radius * 16 + thickness;
-        if (!StrokeStyles.TryGetValue(key, out GUIStyle st) || st == null)
+
+        int rad = Ui.Clamp(radius, 0, 40);
+        int maxRad = Ui.FloorToInt(Ui.Min(w, h) * 0.5f);
+        if (rad > maxRad) rad = maxRad;
+        int thick = Ui.Clamp(thickness, 1, 6);
+
+        if (rad < 3)
         {
-            st = new GUIStyle();
-            st.normal.background = BuildStroke(radius, thickness);
-            st.border = Offset(radius, radius, radius, radius);
-            StrokeStyles[key] = st;
+            float tf0 = Ui.Min(thick, Ui.Min(w, h) * 0.5f);
+            GUIStyle fill0 = EnsureFill();
+            Use(Ui.C(c.r, c.g, c.b, c.a * prev.a));
+            GUI.Box(Ui.R(r.m_XMin, r.m_YMin, w, tf0), Blank, fill0);
+            GUI.Box(Ui.R(r.m_XMin, r.m_YMin + h - tf0, w, tf0), Blank, fill0);
+            float midH0 = h - tf0 * 2f;
+            if (midH0 > 0f)
+            {
+                GUI.Box(Ui.R(r.m_XMin, r.m_YMin + tf0, tf0, midH0), Blank, fill0);
+                GUI.Box(Ui.R(r.m_XMin + w - tf0, r.m_YMin + tf0, tf0, midH0), Blank, fill0);
+            }
+            Done(prev);
+            return;
         }
+
+        if (thick > rad) thick = rad;
+        CornerSet cs = GetStrokeCorners(rad, thick);
+        GUIStyle fill = EnsureFill();
+        float x = r.m_XMin;
+        float y = r.m_YMin;
+        float rf = rad;
+        float tf = thick;
+        float innerW = w - rf * 2f;
+        float innerH = h - rf * 2f;
 
         Use(Ui.C(c.r, c.g, c.b, c.a * prev.a));
-        GUI.Box(r, Blank, st);
-        Done(prev);
-    }
-
-    private static Texture2D BuildStroke(int radius, int thickness)
-    {
-        int size = radius * 2 + 2;
-        var t = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        GUI.Box(Ui.R(x, y, rf, rf), Blank, cs.TL);
+        GUI.Box(Ui.R(x + w - rf, y, rf, rf), Blank, cs.TR);
+        GUI.Box(Ui.R(x, y + h - rf, rf, rf), Blank, cs.BL);
+        GUI.Box(Ui.R(x + w - rf, y + h - rf, rf, rf), Blank, cs.BR);
+        if (innerW > 0f)
         {
-            hideFlags = HideFlags.HideAndDontSave,
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
-        float c = size / 2f;
-        float ext = size / 2f - radius;
-        float half = thickness * 0.25f;
-        var px = new Color32[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float qx = Ui.Abs(x + 0.5f - c) - ext;
-                float qy = Ui.Abs(y + 0.5f - c) - ext;
-                float outside = Ui.Sqrt(Ui.Max(qx, 0f) * Ui.Max(qx, 0f) + Ui.Max(qy, 0f) * Ui.Max(qy, 0f));
-                float inside = Ui.Min(Ui.Max(qx, qy), 0f);
-                float sd = outside + inside - radius;
-                float a = Ui.Clamp01(half - Ui.Abs(sd + half) + 0.5f);
-                px[y * size + x] = Ui.C(1f, 1f, 1f, a);
-            }
+            GUI.Box(Ui.R(x + rf, y, innerW, tf), Blank, fill);
+            GUI.Box(Ui.R(x + rf, y + h - tf, innerW, tf), Blank, fill);
         }
-
-        t.SetPixels32(px);
-        t.Apply();
-        return t;
+        if (innerH > 0f)
+        {
+            GUI.Box(Ui.R(x, y + rf, tf, innerH), Blank, fill);
+            GUI.Box(Ui.R(x + w - tf, y + rf, tf, innerH), Blank, fill);
+        }
+        Done(prev);
     }
 
     private static Texture2D _glowTex;
@@ -540,43 +662,28 @@ internal static class NocturneStyle
         Done(prev);
     }
 
-    internal static GUIStyle BuildGradient(int h, Color top, Color bottom, int radius)
+     internal static GUIStyle BuildGradient(int h, Color top, Color bottom, int radius)
     {
-        int w = radius * 2 + 2;
-        var t = new Texture2D(w, h, TextureFormat.RGBA32, false)
+        h = Ui.Max(1, h);
+        var t = new Texture2D(1, h, TextureFormat.RGBA32, false)
         {
             hideFlags = HideFlags.HideAndDontSave,
             wrapMode = TextureWrapMode.Clamp,
             filterMode = FilterMode.Bilinear
         };
 
-        var px = new Color32[w * h];
+        var px = new Color32[h];
         for (int y = 0; y < h; y++)
         {
             Color row = Ui.Mix(top, bottom, (float)(h - 1 - y) / Ui.Max(1, h - 1));
-            float dy = y < radius ? radius - y : (y > h - radius ? y - (h - radius) : 0f);
-            float dy2 = dy * dy;
-
-            for (int x = 0; x < w; x++)
-            {
-                float dx = x < radius ? radius - x : (x > w - radius ? x - (w - radius) : 0f);
-                float a = dx == 0f && dy == 0f
-                    ? 1f
-                    : Ui.Clamp01(radius - Ui.Sqrt(dx * dx + dy2) + 0.5f);
-                px[y * w + x] = Ui.C(row.r, row.g, row.b, a);
-            }
+            px[y] = Ui.C(row.r, row.g, row.b, 1f);
         }
 
         t.SetPixels32(px);
         t.Apply();
 
-        var ro = new RectOffset();
-        ro.left = radius;
-        ro.right = radius;
-
         var s = new GUIStyle();
         s.normal.background = t;
-        s.border = ro;
         return s;
     }
 
@@ -647,10 +754,10 @@ internal static class NocturneStyle
     internal static RectOffset Offset(int l, int r, int t, int b)
     {
         var o = new RectOffset();
-        o.left = l;
-        o.right = r;
-        o.top = t;
-        o.bottom = b;
+        if (_roLeft) { try { o.left = l; } catch { _roLeft = false; } }
+        if (_roRight) { try { o.right = r; } catch { _roRight = false; } }
+        if (_roTop) { try { o.top = t; } catch { _roTop = false; } }
+        if (_roBottom) { try { o.bottom = b; } catch { _roBottom = false; } }
         return o;
     }
 
