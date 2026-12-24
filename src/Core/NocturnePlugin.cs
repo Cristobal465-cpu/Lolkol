@@ -105,7 +105,8 @@ private void AddTracked<T>() where T : MonoBehaviour
 
         // Desactivado temporalmente para no ocultar warnings de HarmonyX
         // InstallHarmonyXNoiseFilter();
-
+        
+        LoadExtraSkips();
         Chk("BEFORE PatchAll");
         foreach (var type in AccessTools.GetTypesFromAssembly(typeof(NocturnePlugin).Assembly))
         {
