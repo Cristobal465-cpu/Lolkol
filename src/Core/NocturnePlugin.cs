@@ -44,17 +44,24 @@ public sealed class NocturnePlugin : BasePlugin
         }
     }
 
-        private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
+            private static readonly string ChkPath = Path.Combine(Paths.BepInExRootPath, "nocturne_chk.txt");
+    private static readonly string SkipPath = Path.Combine(Paths.BepInExRootPath, "nocturne_skip.txt");
 
-    // Pega aquí el nombre exacto de la última línea "BEFORE ..." que salga en nocturne_chk.txt
     private static readonly HashSet<string> SkipPatches = new HashSet<string>(StringComparer.Ordinal)
-{
-    "Nocturne.Patches.ModProtocolVersionPatch",
-};
-
-    private static void Chk(string step)
     {
-        File.AppendAllText(ChkPath, step + "\n");
+        "Nocturne.Patches.ModProtocolVersionPatch",
+        "Nocturne.Patches.ModProtocolHostPatch",
+    };
+
+    private static void LoadExtraSkips()
+    {
+        if (!File.Exists(SkipPath)) return;
+        foreach (string raw in File.ReadAllLines(SkipPath))
+        {
+            string line = raw.Trim();
+            if (line.Length > 0 && !line.StartsWith("#"))
+                SkipPatches.Add(line);
+        }
     }
 
     private static bool HasHarmonyPatch(Type type)
