@@ -26,10 +26,6 @@ public sealed class NocturneGuiHost : MonoBehaviour
     private bool _chkCleared;
     private readonly HashSet<string> _warmLogged = new HashSet<string>();
 
-    // Sonda temporal
-    private bool _evLogged;
-    private bool _repLogged;
-
     private const float WarmDelay = 3f;
     private const float WarmGap = 0.05f;
     private const float SlowFrame = 0.033f;
@@ -249,12 +245,6 @@ public sealed class NocturneGuiHost : MonoBehaviour
         if (ev == null) return;
 
         EventType et = ev.type;
-        if (!_evLogged)
-        {
-            _evLogged = true;
-            Chk($"FIRST-EV {et}");
-        }
-
         if (et != EventType.Repaint && et != EventType.MouseDown && et != EventType.MouseUp
             && et != EventType.MouseDrag && et != EventType.ScrollWheel && et != EventType.KeyDown)
             return;
@@ -275,32 +265,6 @@ public sealed class NocturneGuiHost : MonoBehaviour
             return;
         }
 
-        // Sonda temporal: comprueba si llegan eventos Repaint y si IMGUI dibuja
-        if (et == EventType.Repaint)
-        {
-            try
-            {
-                if (!_repLogged)
-                {
-                    _repLogged = true;
-                    bool btnCfg = NocturneConfig.MenuButton != null && NocturneConfig.MenuButton.Value;
-                    Chk($"REPAINT skin={(GUI.skin != null)} label={(GUI.skin != null && GUI.skin.label != null)} " +
-                        $"col={GUI.color} res={Screen.width}x{Screen.height} " +
-                        $"btnCfg={btnCfg} hud={HudManager.InstanceExists} rebind={NocturneMenu.Rebinding} open={NocturneMenu.Opened}");
-                }
-                NocturneStyle.Tint = Ui.C(1f, 1f, 1f, 1f);
-                NocturneStyle.Fill(Ui.R(40f, 40f, 180f, 80f), Ui.C(1f, 0f, 0f, 1f));
-            }
-            catch (Exception e)
-            {
-                Chk($"PROBE-ERR: {e.GetType().Name}: {e.Message}");
-            }
-            finally
-            {
-                NocturneStyle.Restore(c);
-            }
-        }
-
         for (int i = 0; i < _draw.Length; i++)
         {
             bool first = !_seen[i];
@@ -319,7 +283,7 @@ public sealed class NocturneGuiHost : MonoBehaviour
             {
                 if (e.GetType().FullName == "UnityEngine.ExitGUIException")
                     throw;
-                if (_errs[i] == 0) Chk($"GUI-ERR {_draw[i].Name}: {e.GetType().Name}: {e.Message}");
+                if (first) Chk($"GUI-ERR {_draw[i].Name}: {e.GetType().Name}: {e.Message}");
                 int count = _errs[i];
                 if (count < int.MaxValue)
                     count = ++_errs[i];
