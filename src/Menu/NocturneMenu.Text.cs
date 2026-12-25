@@ -351,6 +351,7 @@ public sealed partial class NocturneMenu
     }
 
     private static bool _richTextOk = true;
+    private static bool _paddingOk = true;
 
     private static GUIStyle Label(Color color, int size, FontStyle style, TextAnchor anchor)
     {
@@ -372,8 +373,17 @@ public sealed partial class NocturneMenu
             }
         }
         s.normal.textColor = color;
-        s.padding = NocturneStyle.Offset(0, 0, 0, 0);
+        if (_paddingOk)
+        {
+            try
+            {
+                s.padding = NocturneStyle.Offset(0, 0, 0, 0);
+            }
+            catch
+            {
+                _paddingOk = false;
+            }
+        }
         return s;
     }
 }
-
