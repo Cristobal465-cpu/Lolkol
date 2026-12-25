@@ -171,6 +171,8 @@ public sealed partial class NocturneMenu
 
     private void Tc(GUIStyle st, Color c)
     {
+        if (st == null)
+            return;
         if (_tcs.TryGetValue(st, out Color had) && Ui.Same(had, c))
             return;
         _tcs[st] = c;
@@ -348,17 +350,29 @@ public sealed partial class NocturneMenu
         Tc(_star, a);
     }
 
+    private static bool _richTextOk = true;
+
     private static GUIStyle Label(Color color, int size, FontStyle style, TextAnchor anchor)
     {
         var s = new GUIStyle(GUI.skin.label)
         {
             fontSize = size,
             fontStyle = style,
-            alignment = anchor,
-            richText = true
+            alignment = anchor
         };
+        if (_richTextOk)
+        {
+            try
+            {
+                s.richText = true;
+            }
+            catch
+            {
+                _richTextOk = false;
+            }
+        }
         s.normal.textColor = color;
         s.padding = NocturneStyle.Offset(0, 0, 0, 0);
         return s;
     }
-}
+
