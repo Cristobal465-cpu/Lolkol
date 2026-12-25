@@ -607,3 +607,4 @@ internal static class NocturneToast
         string s = value.Replace("\r", " ").Replace("\n", " ").Trim();
         return s.Length <= max ? s : s.Substring(0, max - 1) + "…";
     }
+}
