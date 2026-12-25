@@ -643,6 +643,14 @@ internal static class ChatBubbleCopyHandler
 
 internal static class ClipboardBridge
 {
+    private static readonly bool IsAndroid =
+        !System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
+            System.Runtime.InteropServices.OSPlatform.Windows);
+
+    private static bool _compositionOk = !IsAndroid;
+    private static bool _inputStringOk = !IsAndroid;
+    private static bool _copyBufferOk = true;
+
     private static bool _pasting;
     private static bool _selectedAll;
     private static int _charPos;
@@ -668,11 +676,11 @@ internal static class ClipboardBridge
         }
         else if (copy)
         {
-            GUIUtility.systemCopyBuffer = box.text ?? string.Empty;
+            TrySetClipboard(box.text ?? string.Empty);
         }
         else if (paste)
         {
-            string clip = GUIUtility.systemCopyBuffer;
+            string clip = TryGetClipboard();
             if (!string.IsNullOrEmpty(clip))
             {
                 string cur = box.text ?? string.Empty;
@@ -689,13 +697,13 @@ internal static class ClipboardBridge
                     result = cur.Insert(at, clip);
                 }
                 _pasting = true;
-                box.SetText(result, string.Empty);
-                _pasting = false;
+                try { box.SetText(result, string.Empty); }
+                finally { _pasting = false; }
             }
         }
         else if (cut)
         {
-            GUIUtility.systemCopyBuffer = box.text ?? string.Empty;
+            TrySetClipboard(box.text ?? string.Empty);
             box.SetText(string.Empty, string.Empty);
             _selectedAll = false;
         }
@@ -706,20 +714,52 @@ internal static class ClipboardBridge
         if (box == null)
             return true;
 
-        string comp = Input.compositionString;
-        if (!string.IsNullOrEmpty(comp))
+        // En Android (o si Input.inputString no existe), deja correr TextBoxTMP.IsCharAllowed original
+        if (!_pasting && !_inputStringOk)
+            return true;
+
+        if (!_pasting && _compositionOk)
         {
-            result = true;
-            return false;
+            try
+            {
+                string comp = Input.compositionString;
+                if (!string.IsNullOrEmpty(comp))
+                {
+                    result = true;
+                    return false;
+                }
+            }
+            catch
+            {
+                _compositionOk = false;
+            }
         }
 
-        string incoming = _pasting ? GUIUtility.systemCopyBuffer : Input.inputString;
+        string incoming;
+        if (_pasting)
+        {
+            incoming = TryGetClipboard();
+        }
+        else
+        {
+            if (!_inputStringOk) return true;
+            try
+            {
+                incoming = Input.inputString;
+            }
+            catch
+            {
+                _inputStringOk = false;
+                return true;
+            }
+        }
+
         if (string.IsNullOrEmpty(incoming))
             return true;
 
         string cur = box.text ?? string.Empty;
         // caretPos no existe en TextBoxTMP de Android: inserta al final
-        int at = cur.Length;    
+        int at = cur.Length;
         string full = _selectedAll ? incoming : cur.Insert(at, incoming);
         if (_selectedAll)
         {
@@ -736,6 +776,24 @@ internal static class ClipboardBridge
         else
             result = ch != '\b' && ch != '\r' && ch != '\n' && ch != '>' && ch != '<' && ch != '[';
         return false;
+    }
+
+    private static string TryGetClipboard()
+    {
+        if (!_copyBufferOk) return string.Empty;
+        try { return GUIUtility.systemCopyBuffer ?? string.Empty; }
+        catch
+        {
+            _copyBufferOk = false;
+            return string.Empty;
+        }
+    }
+
+    private static void TrySetClipboard(string value)
+    {
+        if (!_copyBufferOk) return;
+        try { GUIUtility.systemCopyBuffer = value; }
+        catch { _copyBufferOk = false; }
     }
 }
 
