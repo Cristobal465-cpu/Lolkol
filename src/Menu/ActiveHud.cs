@@ -57,9 +57,25 @@ internal static class ActiveHud
     private static GUIContent _idle;
     private static string _title;
     private static float _tw;
+    private static float _txtSize = 13f;
+    private static float _ttlSize = 11f;
     private static Color _tAcc;
     private static bool _tRu;
+    private static bool _tRich;
     private static bool _ready;
+
+    // Flags de un solo intento para ICalls recortados en Android IL2CPP
+    private static bool _fontStyleOk = true;
+    private static bool _alignmentOk = true;
+    private static bool _wordWrapOk = true;
+    private static bool _clippingOk = true;
+    private static bool _richTextOk = true;
+    private static bool _fontSizeOk = true;
+    private static bool _paddingOk = true;
+    private static bool _borderOk = true;
+    private static bool _textColorOk = true;
+    private static bool _backgroundOk = true;
+    private static bool _calcSizeOk = true;
 
     private static int _frame = -1;
     private static int _ver;
@@ -281,7 +297,7 @@ internal static class ActiveHud
         e.Text = e.Cfg.Length > 1 && e.Count > 1 ? name + "  ×" + e.Count : name;
         e.Shown = e.Count;
         e.Ver = _ver;
-        e.TextW = Measure(_txt, e.Text);
+        e.TextW = Measure(_txt, e.Text, _txtSize);
         e.Content ??= new GUIContent();
         e.Content.text = e.Text;
     }
@@ -300,7 +316,7 @@ internal static class ActiveHud
         float now = NocturneStyle.Now;
         NocturneStyle.Lazy = true;
 
-        if (!_ready || !Ui.Same(acc, _tAcc) || _ru != _tRu) Palette(acc);
+        if (!_ready || !Ui.Same(acc, _tAcc) || _ru != _tRu || _tRich != _richTextOk) Palette(acc);
 
         Color tone = Ui.Mix(p.Window, acc, 0.05f);
         NocturneStyle.Glow(Ui.R(box.m_XMin - 18f * sc, box.m_YMin - 10f * sc, box.m_Width + 36f * sc, box.m_Height + 30f * sc), Ui.C(0f, 0f, 0f, 0.42f * bg));
@@ -411,7 +427,19 @@ internal static class ActiveHud
     {
         _tAcc = acc;
         _tRu = _ru;
+        _tRich = _richTextOk;
         _ready = true;
+
+        // Sin soporte de richText (ej. Android IL2CPP), usar texto plano para evitar etiquetas visibles
+        if (!_richTextOk)
+        {
+            for (int p = 0; p < Steps; p++)
+            {
+                if (Titles[p] == null) Titles[p] = new GUIContent();
+                Titles[p].text = _title;
+            }
+            return;
+        }
 
         Color.RGBToHSV(acc, out float h, out float s, out float v);
         if (s > 0.25f) s = Ui.Max(s, 0.72f);
@@ -475,8 +503,8 @@ internal static class ActiveHud
         t.Apply();
 
         s = new GUIStyle();
-        s.normal.background = t;
-        s.border = NocturneStyle.Offset(rad, rad, rad, rad);
+        TrySetBackground(s, t);
+        TrySetBorder(s, rad, rad, rad, rad);
         return Glosses[rad] = s;
     }
 
@@ -506,43 +534,121 @@ internal static class ActiveHud
             _txt = Make(FontStyle.Normal, TextAnchor.MiddleLeft);
             _txtR = Make(FontStyle.Normal, TextAnchor.MiddleRight);
             _ttl = Make(FontStyle.Bold, TextAnchor.MiddleLeft);
-            _ttl.richText = true;
+            TrySetRichText(_ttl, true);
             _pill = Make(FontStyle.Bold, TextAnchor.MiddleCenter);
             _line = new GUIStyle();
-            _line.normal.background = Bump(64);
+            TrySetBackground(_line, Bump(64));
             _idle = new GUIContent();
         }
 
         int size = Ui.RoundToInt(13f * _sc);
-        _txt.fontSize = size;
-        _txtR.fontSize = size;
+        _txtSize = size;
+        TrySetFontSize(_txt, size);
+        TrySetFontSize(_txtR, size);
         size = Ui.RoundToInt(11f * _sc);
-        _ttl.fontSize = size;
-        _pill.fontSize = size;
+        _ttlSize = size;
+        TrySetFontSize(_ttl, size);
+        TrySetFontSize(_pill, size);
 
         _title = NocturneText.T("АКТИВНЫЕ ФУНКЦИИ", "ACTIVE FUNCTIONS");
         _idle.text = NocturneText.T("всё выключено", "all off");
-        _tw = Measure(_ttl, _title);
+        _tw = Measure(_ttl, _title, _ttlSize);
     }
 
     private static GUIStyle Make(FontStyle fs, TextAnchor anchor)
     {
-        var s = new GUIStyle(GUI.skin.label)
-        {
-            fontStyle = fs,
-            alignment = anchor,
-            wordWrap = false,
-            clipping = TextClipping.Clip,
-        };
-        s.normal.textColor = Ui.White;
-        s.padding = NocturneStyle.Offset(0, 0, 0, 0);
+        GUIStyle baseStyle = null;
+        try { baseStyle = GUI.skin != null ? GUI.skin.label : null; }
+        catch { baseStyle = null; }
+        var s = baseStyle != null ? new GUIStyle(baseStyle) : new GUIStyle();
+        TrySetFontStyle(s, fs);
+        TrySetAlignment(s, anchor);
+        TrySetWordWrap(s, false);
+        TrySetClipping(s, TextClipping.Clip);
+        TrySetTextColor(s, Ui.White);
+        TrySetPadding(s, 0, 0, 0, 0);
         return s;
     }
 
-    private static float Measure(GUIStyle st, string s)
+    private static void TrySetFontStyle(GUIStyle s, FontStyle fs)
+    {
+        if (!_fontStyleOk) return;
+        try { s.fontStyle = fs; }
+        catch { _fontStyleOk = false; }
+    }
+
+    private static void TrySetAlignment(GUIStyle s, TextAnchor anchor)
+    {
+        if (!_alignmentOk) return;
+        try { s.alignment = anchor; }
+        catch { _alignmentOk = false; }
+    }
+
+    private static void TrySetWordWrap(GUIStyle s, bool value)
+    {
+        if (!_wordWrapOk) return;
+        try { s.wordWrap = value; }
+        catch { _wordWrapOk = false; }
+    }
+
+    private static void TrySetClipping(GUIStyle s, TextClipping value)
+    {
+        if (!_clippingOk) return;
+        try { s.clipping = value; }
+        catch { _clippingOk = false; }
+    }
+
+    private static void TrySetRichText(GUIStyle s, bool value)
+    {
+        if (!_richTextOk) return;
+        try { s.richText = value; }
+        catch { _richTextOk = false; }
+    }
+
+    private static void TrySetFontSize(GUIStyle s, int size)
+    {
+        if (!_fontSizeOk) return;
+        try { s.fontSize = size; }
+        catch { _fontSizeOk = false; }
+    }
+
+    private static void TrySetPadding(GUIStyle s, int left, int right, int top, int bottom)
+    {
+        if (!_paddingOk) return;
+        try { s.padding = NocturneStyle.Offset(left, right, top, bottom); }
+        catch { _paddingOk = false; }
+    }
+
+    private static void TrySetBorder(GUIStyle s, int left, int right, int top, int bottom)
+    {
+        if (!_borderOk) return;
+        try { s.border = NocturneStyle.Offset(left, right, top, bottom); }
+        catch { _borderOk = false; }
+    }
+
+    private static void TrySetTextColor(GUIStyle s, Color col)
+    {
+        if (!_textColorOk) return;
+        try { s.normal.textColor = col; }
+        catch { _textColorOk = false; }
+    }
+
+    private static void TrySetBackground(GUIStyle s, Texture2D tex)
+    {
+        if (!_backgroundOk || tex == null) return;
+        try { s.normal.background = tex; }
+        catch { _backgroundOk = false; }
+    }
+
+    private static float Measure(GUIStyle st, string s, float fallbackSize)
     {
         Probe.text = s;
-        return st.CalcSize(Probe).x;
+        if (_calcSizeOk)
+        {
+            try { return st.CalcSize(Probe).x; }
+            catch { _calcSizeOk = false; }
+        }
+        return (s?.Length ?? 0) * MathF.Max(fallbackSize, 8f) * 0.58f;
     }
 
     private static GUIContent Num(int n)

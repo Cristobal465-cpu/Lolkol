@@ -53,7 +53,24 @@ internal static class NocturneToast
     private static float _hh;
     private static float _tw;
     private static float _rise = -1f;
+    private static int _headSize = 17;
+    private static int _bodySize = 14;
+    private static int _numSize = 13;
     private static int _ver;
+
+    // Flags de un solo intento para ICalls recortados en Android IL2CPP
+    private static bool _fontStyleOk = true;
+    private static bool _alignmentOk = true;
+    private static bool _wordWrapOk = true;
+    private static bool _richTextOk = true;
+    private static bool _clippingOk = true;
+    private static bool _fontSizeOk = true;
+    private static bool _paddingOk = true;
+    private static bool _borderOk = true;
+    private static bool _textColorOk = true;
+    private static bool _backgroundOk = true;
+    private static bool _calcSizeOk = true;
+    private static bool _calcHeightOk = true;
 
     internal static void Push(string text, float life = 3.6f) => Push(text, null, life, NocturneNotifyKind.Info);
 
@@ -208,8 +225,8 @@ internal static class NocturneToast
         float hw = e.Multi ? _tw - 44f * sc : _tw;
         string s = e.Title;
         Probe.text = s;
-        if (_head.CalcSize(Probe).x > hw)
-            s = Cut(s, _head, hw, 0f);
+        if (SafeCalcSize(_head, Probe, _headSize).x > hw)
+            s = Cut(s, _head, hw, 0f, _headSize);
         e.Head.text = s;
 
         float block = _hh;
@@ -219,10 +236,10 @@ internal static class NocturneToast
         {
             s = e.Detail;
             Probe.text = s;
-            int lines = (int)(_body.CalcHeight(Probe, _tw) / _lh + 0.5f);
+            int lines = (int)(SafeCalcHeight(_body, Probe, _tw, _bodySize) / _lh + 0.5f);
             if (lines > 2)
             {
-                s = Cut(s, _body, _tw, _lh * 2f + 1f);
+                s = Cut(s, _body, _tw, _lh * 2f + 1f, _bodySize);
                 lines = 2;
             }
             e.Body.text = lines == 2 ? Balance(s) : s;
@@ -234,14 +251,16 @@ internal static class NocturneToast
         e.H = MathF.Round(30f * sc + MathF.Max(36f * sc, block));
     }
 
-    private static string Cut(string s, GUIStyle st, float w, float maxH)
+    private static string Cut(string s, GUIStyle st, float w, float maxH, float fallbackSize)
     {
         int lo = 0, hi = s.Length;
         while (lo < hi)
         {
             int mid = (lo + hi + 1) / 2;
             Probe.text = s.Substring(0, mid) + "…";
-            bool fits = maxH > 0f ? st.CalcHeight(Probe, w) <= maxH : st.CalcSize(Probe).x <= w;
+            bool fits = maxH > 0f
+                ? SafeCalcHeight(st, Probe, w, fallbackSize) <= maxH
+                : SafeCalcSize(st, Probe, fallbackSize).x <= w;
             if (fits)
                 lo = mid;
             else
@@ -257,9 +276,9 @@ internal static class NocturneToast
         for (int i = s.IndexOf(' '); i > 0; i = s.IndexOf(' ', i + 1))
         {
             Probe.text = s.Substring(0, i);
-            float a = _body.CalcSize(Probe).x;
+            float a = SafeCalcSize(_body, Probe, _bodySize).x;
             Probe.text = s.Substring(i + 1);
-            float b = _body.CalcSize(Probe).x;
+            float b = SafeCalcSize(_body, Probe, _bodySize).x;
             if (a > _tw - 1f || b > _tw - 1f) continue;
             if (MathF.Abs(a - b) < gap)
             {
@@ -399,10 +418,11 @@ internal static class NocturneToast
         t.Apply();
 
         s = new GUIStyle();
-        s.normal.background = t;
-        s.border = NocturneStyle.Offset(rad, rad, rad, rad);
+        TrySetBackground(s, t);
+        TrySetBorder(s, rad, rad, rad, rad);
         return cache[rad] = s;
     }
+
     private static void Restyle(float sc)
     {
         if (_head == null)
@@ -426,31 +446,157 @@ internal static class NocturneToast
             t.SetPixels32(px);
             t.Apply();
             _bar = new GUIStyle();
-            _bar.normal.background = t;
+            TrySetBackground(_bar, t);
         }
         _sc = sc;
-        _head.fontSize = (int)(17f * sc + 0.5f);
-        _body.fontSize = (int)(14f * sc + 0.5f);
-        _num.fontSize = (int)(13f * sc + 0.5f);
+        _headSize = (int)(17f * sc + 0.5f);
+        _bodySize = (int)(14f * sc + 0.5f);
+        _numSize = (int)(13f * sc + 0.5f);
+        TrySetFontSize(_head, _headSize);
+        TrySetFontSize(_body, _bodySize);
+        TrySetFontSize(_num, _numSize);
         Probe.text = "Ag";
-        _lh = MathF.Max(_body.CalcHeight(Probe, 1000f), 1f);
-        _hh = MathF.Max(_head.CalcHeight(Probe, 1000f), 1f);
+        _lh = MathF.Max(SafeCalcHeight(_body, Probe, 1000f, _bodySize), 1f);
+        _hh = MathF.Max(SafeCalcHeight(_head, Probe, 1000f, _headSize), 1f);
         _ver++;
     }
 
     private static GUIStyle Make(FontStyle fs, TextAnchor an, bool wrap, Color col)
     {
-        var s = new GUIStyle(GUI.skin.label)
-        {
-            fontStyle = fs,
-            alignment = an,
-            wordWrap = wrap,
-            richText = true,
-            clipping = TextClipping.Clip,
-        };
-        s.normal.textColor = col;
-        s.padding = NocturneStyle.Offset(0, 0, 0, 0);
+        GUIStyle baseStyle = null;
+        try { baseStyle = GUI.skin != null ? GUI.skin.label : null; }
+        catch { baseStyle = null; }
+        var s = baseStyle != null ? new GUIStyle(baseStyle) : new GUIStyle();
+        TrySetFontStyle(s, fs);
+        TrySetAlignment(s, an);
+        TrySetWordWrap(s, wrap);
+        TrySetRichText(s, true);
+        TrySetClipping(s, TextClipping.Clip);
+        TrySetTextColor(s, col);
+        TrySetPadding(s, 0, 0, 0, 0);
         return s;
+    }
+
+    private static void TrySetFontStyle(GUIStyle s, FontStyle fs)
+    {
+        if (!_fontStyleOk) return;
+        try { s.fontStyle = fs; }
+        catch { _fontStyleOk = false; }
+    }
+
+    private static void TrySetAlignment(GUIStyle s, TextAnchor an)
+    {
+        if (!_alignmentOk) return;
+        try { s.alignment = an; }
+        catch { _alignmentOk = false; }
+    }
+
+    private static void TrySetWordWrap(GUIStyle s, bool value)
+    {
+        if (!_wordWrapOk) return;
+        try { s.wordWrap = value; }
+        catch { _wordWrapOk = false; }
+    }
+
+    private static void TrySetRichText(GUIStyle s, bool value)
+    {
+        if (!_richTextOk) return;
+        try { s.richText = value; }
+        catch { _richTextOk = false; }
+    }
+
+    private static void TrySetClipping(GUIStyle s, TextClipping value)
+    {
+        if (!_clippingOk) return;
+        try { s.clipping = value; }
+        catch { _clippingOk = false; }
+    }
+
+    private static void TrySetFontSize(GUIStyle s, int size)
+    {
+        if (!_fontSizeOk) return;
+        try { s.fontSize = size; }
+        catch { _fontSizeOk = false; }
+    }
+
+    private static void TrySetPadding(GUIStyle s, int left, int right, int top, int bottom)
+    {
+        if (!_paddingOk) return;
+        try { s.padding = NocturneStyle.Offset(left, right, top, bottom); }
+        catch { _paddingOk = false; }
+    }
+
+    private static void TrySetBorder(GUIStyle s, int left, int right, int top, int bottom)
+    {
+        if (!_borderOk) return;
+        try { s.border = NocturneStyle.Offset(left, right, top, bottom); }
+        catch { _borderOk = false; }
+    }
+
+    private static void TrySetTextColor(GUIStyle s, Color col)
+    {
+        if (!_textColorOk) return;
+        try { s.normal.textColor = col; }
+        catch { _textColorOk = false; }
+    }
+
+    private static void TrySetBackground(GUIStyle s, Texture2D tex)
+    {
+        if (!_backgroundOk || tex == null) return;
+        try { s.normal.background = tex; }
+        catch { _backgroundOk = false; }
+    }
+
+    private static Vector2 SafeCalcSize(GUIStyle st, GUIContent content, float fallbackSize)
+    {
+        if (_calcSizeOk)
+        {
+            try { return st.CalcSize(content); }
+            catch { _calcSizeOk = false; }
+        }
+        string s = content?.text ?? string.Empty;
+        float fs = MathF.Max(fallbackSize, 8f);
+        int lines = 1, maxLen = 0, cur = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '\n')
+            {
+                lines++;
+                if (cur > maxLen) maxLen = cur;
+                cur = 0;
+            }
+            else
+                cur++;
+        }
+        if (cur > maxLen) maxLen = cur;
+        return new Vector2(maxLen * fs * 0.58f, lines * fs * 1.35f);
+    }
+
+    private static float SafeCalcHeight(GUIStyle st, GUIContent content, float width, float fallbackSize)
+    {
+        if (_calcHeightOk)
+        {
+            try { return st.CalcHeight(content, width); }
+            catch { _calcHeightOk = false; }
+        }
+        string s = content?.text ?? string.Empty;
+        float fs = MathF.Max(fallbackSize, 8f);
+        int maxCols = Math.Max(1, (int)(MathF.Max(width, fs) / (fs * 0.58f)));
+        int lines = 1, col = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '\n')
+            {
+                lines++;
+                col = 0;
+            }
+            else if (++col > maxCols)
+            {
+                lines++;
+                col = 1;
+            }
+        }
+        return lines * fs * 1.35f;
     }
 
     private static float Sat(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
@@ -461,4 +607,3 @@ internal static class NocturneToast
         string s = value.Replace("\r", " ").Replace("\n", " ").Trim();
         return s.Length <= max ? s : s.Substring(0, max - 1) + "…";
     }
-}
