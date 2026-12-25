@@ -375,4 +375,5 @@ public sealed partial class NocturneMenu
         s.padding = NocturneStyle.Offset(0, 0, 0, 0);
         return s;
     }
+}
 
