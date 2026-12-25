@@ -411,6 +411,22 @@ public sealed partial class NocturneMenu
             : Ui.R(card.m_XMin + 10f, card.m_YMin + head + 2f, card.m_Width - 20f, bodyH);
     }
 
+    private static bool _clippingOk = true;
+
+    private static void TryClip(GUIStyle s, TextClipping value)
+    {
+        if (!_clippingOk || s == null)
+            return;
+        try
+        {
+            s.clipping = value;
+        }
+        catch
+        {
+            _clippingOk = false;
+        }
+    }
+
     private void Build()
     {
         int ti = NocturneConfig.ThemeIndex.Value;
@@ -432,10 +448,10 @@ public sealed partial class NocturneMenu
         _verPill = Label(p.Accent, 12, FontStyle.Bold, TextAnchor.MiddleCenter);
         _secTitle = Label(p.Text, 22, FontStyle.Bold, TextAnchor.MiddleLeft);
         _secTitle.wordWrap = false;
-        _secTitle.clipping = TextClipping.Clip;
+        TryClip(_secTitle, TextClipping.Clip);
         _subTitle = Label(Pane.A(p.Text, 0.6f), 12, FontStyle.Normal, TextAnchor.MiddleLeft);
         _subTitle.wordWrap = false;
-        _subTitle.clipping = TextClipping.Clip;
+        TryClip(_subTitle, TextClipping.Clip);
         _railGroup = Label(Pane.A(p.Text, 0.5f), 11, FontStyle.Bold, TextAnchor.MiddleLeft);
         _railLabel = Label(p.Text, 15, FontStyle.Normal, TextAnchor.MiddleLeft);
         _railOn = Label(p.Text, 15, FontStyle.Bold, TextAnchor.MiddleLeft);
@@ -443,51 +459,51 @@ public sealed partial class NocturneMenu
         _cardTitle = Label(Pane.A(p.Text, 0.82f), 11, FontStyle.Bold, TextAnchor.MiddleLeft);
         _rowLabel = Label(p.Text, 15, FontStyle.Normal, TextAnchor.MiddleLeft);
         _rowLabel.wordWrap = false;
-        _rowLabel.clipping = TextClipping.Clip;
+        TryClip(_rowLabel, TextClipping.Clip);
         _wrapLabel = Label(p.Text, 15, FontStyle.Normal, TextAnchor.MiddleLeft);
         _wrapLabel.wordWrap = true;
         _value = Label(p.Accent, 13, FontStyle.Bold, TextAnchor.MiddleRight);
         _value.wordWrap = false;
-        _value.clipping = TextClipping.Clip;
+        TryClip(_value, TextClipping.Clip);
         _valueC = Label(p.Accent, 13, FontStyle.Bold, TextAnchor.MiddleCenter);
         _valueC.wordWrap = false;
-        _valueC.clipping = TextClipping.Clip;
+        TryClip(_valueC, TextClipping.Clip);
         _valueClip = Label(p.Accent, 13, FontStyle.Bold, TextAnchor.MiddleLeft);
         _valueClip.wordWrap = false;
-        _valueClip.clipping = TextClipping.Clip;
+        TryClip(_valueClip, TextClipping.Clip);
         _muted = Label(p.Muted, 13, FontStyle.Normal, TextAnchor.MiddleLeft);
         _mutedClip = Label(p.Muted, 13, FontStyle.Normal, TextAnchor.MiddleLeft);
         _mutedClip.wordWrap = false;
-        _mutedClip.clipping = TextClipping.Clip;
+        TryClip(_mutedClip, TextClipping.Clip);
         _searchHint = Label(p.Muted, 13, FontStyle.Normal, TextAnchor.MiddleLeft);
         _searchHint.wordWrap = false;
-        _searchHint.clipping = TextClipping.Clip;
+        TryClip(_searchHint, TextClipping.Clip);
         _searchText = Label(p.Text, 15, FontStyle.Normal, TextAnchor.MiddleLeft);
         _searchText.wordWrap = false;
-        _searchText.clipping = TextClipping.Clip;
+        TryClip(_searchText, TextClipping.Clip);
         _btnLabel = Label(p.Accent, 13, FontStyle.Bold, TextAnchor.MiddleCenter);
         _centerMuted = Label(Pane.A(p.Muted, 0.8f), 14, FontStyle.Normal, TextAnchor.MiddleCenter);
         _arrow = Label(p.Accent, 15, FontStyle.Bold, TextAnchor.MiddleCenter);
         _smallBtn = Label(Ui.White, 11, FontStyle.Bold, TextAnchor.MiddleCenter);
         _cardVal = Label(p.Accent, 12, FontStyle.Bold, TextAnchor.MiddleRight);
         _cardVal.wordWrap = false;
-        _cardVal.clipping = TextClipping.Clip;
+        TryClip(_cardVal, TextClipping.Clip);
         _cardValClip = Label(p.Accent, 12, FontStyle.Bold, TextAnchor.MiddleLeft);
         _cardValClip.wordWrap = false;
-        _cardValClip.clipping = TextClipping.Clip;
+        TryClip(_cardValClip, TextClipping.Clip);
         _tabOn = Label(Rgb(26, 11, 20), 10, FontStyle.Bold, TextAnchor.MiddleCenter);
         _tabOn.wordWrap = false;
         _tabOff = Label(p.Muted, 10, FontStyle.Bold, TextAnchor.MiddleCenter);
         _tabOff.wordWrap = false;
         _rowName = Label(p.Text, 14, FontStyle.Normal, TextAnchor.MiddleLeft);
         _rowName.wordWrap = false;
-        _rowName.clipping = TextClipping.Clip;
+        TryClip(_rowName, TextClipping.Clip);
         _rowSel = Label(Ui.White, 14, FontStyle.Bold, TextAnchor.MiddleLeft);
         _rowSel.wordWrap = false;
-        _rowSel.clipping = TextClipping.Clip;
+        TryClip(_rowSel, TextClipping.Clip);
         _rowInfo = Label(p.Muted, 13, FontStyle.Normal, TextAnchor.MiddleLeft);
         _rowInfo.wordWrap = false;
-        _rowInfo.clipping = TextClipping.Clip;
+        TryClip(_rowInfo, TextClipping.Clip);
         _keyBadge = Label(p.Text, 12, FontStyle.Bold, TextAnchor.MiddleCenter);
         _star = Label(p.Accent, 17, FontStyle.Normal, TextAnchor.MiddleCenter);
 
@@ -505,3 +521,4 @@ public sealed partial class NocturneMenu
         _flat.Add(_keyBadge);
     }
 }
+
