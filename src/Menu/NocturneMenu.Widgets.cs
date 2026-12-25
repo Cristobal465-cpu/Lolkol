@@ -807,6 +807,7 @@ public sealed partial class NocturneMenu
 
     private string CustomText(Rect r, string text, string key, int max = 24, GUIStyle st = null, float pad = 10f, bool keepEndVisible = false)
     {
+        text ??= string.Empty;
         bool focused = _textFocus == key;
         if (NocturneStyle.Painting)
         {
@@ -818,7 +819,29 @@ public sealed partial class NocturneMenu
 
         Event e = NocturneStyle.Ev;
         if (e != null && NocturneStyle.Is(EventType.MouseDown))
-            _textFocus = Ui.In(r, NocturneStyle.Mouse) ? key : (_textFocus == key ? null : _textFocus);
+        {
+            if (Ui.In(r, NocturneStyle.Mouse))
+            {
+                _textFocus = key;
+                focused = true;
+                MobileTextInput.Open(key, text);
+            }
+            else if (_textFocus == key)
+            {
+                _textFocus = null;
+                focused = false;
+                MobileTextInput.Close(key);
+            }
+        }
+        else if (focused && NocturneStyle.Painting && MobileTextInput.IsActive(key))
+        {
+            MobileTextInput.Poll(key, ref text, max);
+            if (!MobileTextInput.IsActive(key))
+            {
+                _textFocus = null;
+                focused = false;
+            }
+        }
 
         if (focused && e != null && NocturneStyle.Is(EventType.KeyDown))
         {
@@ -852,6 +875,7 @@ public sealed partial class NocturneMenu
             else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
             {
                 _textFocus = null;
+                MobileTextInput.Close(key);
                 e.Use();
             }
             else if (e.character != '\0' && !char.IsControl(e.character) && text.Length < max)
@@ -880,3 +904,5 @@ public sealed partial class NocturneMenu
         return text;
     }
 }
+
+

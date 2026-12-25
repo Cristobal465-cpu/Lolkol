@@ -340,6 +340,7 @@ public sealed partial class NocturneMenu
             {
                 _search = "";
                 _textFocus = null;
+                MobileTextInput.Close("nocturneSearch");
             }
             Lab(clr, "×", _star);
         }
