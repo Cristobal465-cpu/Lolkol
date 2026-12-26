@@ -316,18 +316,14 @@ public sealed partial class NocturneMenu : MonoBehaviour
         }
         Opened = _open;
 
-     bool typing = _open && _closeAt < 0f && _textFocus != null;
-     Typing = typing;
-     if (typing)
-         SetMoveable(false);
-     else
-     {
-         MobileTextInput.Close();
-         if (_wasTyping)
-             SetMoveable(true);
-     }
-     _wasTyping = typing;
- }
+        bool typing = _open && _closeAt < 0f && _textFocus != null;
+        Typing = typing;
+        if (typing)
+            SetMoveable(false);
+        else if (_wasTyping)
+            SetMoveable(true);
+        _wasTyping = typing;
+    }
 
     private bool _posLoaded;
 
@@ -399,31 +395,27 @@ public sealed partial class NocturneMenu : MonoBehaviour
             NocturneConfig.MenuCompact.Value = _compact;
     }
 
-     private void RequestClose()
- {
-     _slider = 0;
-     _sliderEntry = null;
-     _textFocus = null;
-     MobileTextInput.Close();
-     if (_open && _closeAt < 0f)
-     {
-         _closeAt = Time.unscaledTime;
-         EndRebind();
-     }
- }
+    private void RequestClose()
+    {
+        _slider = 0;
+        _sliderEntry = null;
+        if (_open && _closeAt < 0f)
+        {
+            _closeAt = Time.unscaledTime;
+            EndRebind();
+        }
+    }
 
- private void SetTab(int nt)
- {
-     if (nt == _tab)
-         return;
-     _tab = nt;
-     _textFocus = null;
-     MobileTextInput.Close();
-     _tabAnimAt = Time.unscaledTime;
-     _tabLag = 0f;
-     _scroll = 0f;
-     _scrollPending = 0f;
- }
+    private void SetTab(int nt)
+    {
+        if (nt == _tab)
+            return;
+        _tab = nt;
+        _tabAnimAt = Time.unscaledTime;
+        _tabLag = 0f;
+        _scroll = 0f;
+        _scrollPending = 0f;
+    }
 
     private static float SmoothSat(float t)
     {
@@ -880,7 +872,7 @@ public sealed partial class NocturneMenu : MonoBehaviour
 
     private bool _inScroll;
 
-    private bool Cull(float y, float h) => _inScroll && (y + h < -4f || y > _viewH + 4f);
+    private bool Cull(float y, float h) => false;
 
     private bool RowCull(ref float y, float h, float step)
     {
