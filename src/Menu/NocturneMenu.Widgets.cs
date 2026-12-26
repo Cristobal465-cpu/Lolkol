@@ -833,15 +833,15 @@ public sealed partial class NocturneMenu
                 MobileTextInput.Close(key);
             }
         }
-        else if (focused && NocturneStyle.Painting && MobileTextInput.IsActive(key))
-        {
-            MobileTextInput.Poll(key, ref text, max);
-            if (!MobileTextInput.IsActive(key))
-            {
-                _textFocus = null;
-                focused = false;
-            }
-        }
+        else if (focused && MobileTextInput.IsActive(key))
+     {
+         MobileTextInput.Poll(key, ref text, max);
+         if (!MobileTextInput.IsActive(key))
+         {
+             _textFocus = null;
+             focused = false;
+         }
+     }
 
         if (focused && e != null && NocturneStyle.Is(EventType.KeyDown))
         {
@@ -885,23 +885,17 @@ public sealed partial class NocturneMenu
             }
         }
 
-        if (NocturneStyle.Painting)
-        {
-            bool caret = focused && NocturneStyle.Now % 1f < 0.5f;
-            Rect textRect = Ui.R(r.m_XMin + pad, r.m_YMin, r.m_Width - pad - 8f, r.m_Height);
-            GUIStyle textStyle = st != null ? st : _rowLabel;
-            if (keepEndVisible && focused)
-            {
-                string shown = caret ? text + "|" : text;
-                float width = textStyle.CalcSize(new GUIContent(shown)).x;
-                GUI.BeginGroup(textRect);
-                GUI.Label(Ui.R(-Ui.Max(0f, width - textRect.m_Width), 0f, Ui.Max(width, textRect.m_Width), textRect.m_Height), shown, textStyle);
-                GUI.EndGroup();
-            }
-            else
-                Lab(textRect, caret ? text + "|" : text, textStyle);
-        }
-        return text;
+      if (NocturneStyle.Painting)
+     {
+         bool caret = focused && NocturneStyle.Now % 1f < 0.5f;
+         Rect textRect = Ui.R(r.m_XMin + pad, r.m_YMin, r.m_Width - pad - 8f, r.m_Height);
+         GUIStyle textStyle = _searchText != null ? _searchText : (st != null ? st : _rowLabel);
+         string shown = caret ? text + "|" : text;
+         if (focused)
+             shown = (MobileTextInput.IsActive(key) ? "[ON] " : "[OFF] ") + shown;
+         GUI.Label(textRect, shown, textStyle);
+     }
+     return text;
     }
 }
 
