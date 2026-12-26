@@ -241,57 +241,76 @@ public sealed partial class NocturneMenu
         var localArea = Ui.R(0f, 0f, area.m_Width, area.m_Height);
         _cardGrp = -1;
         LayBegin(cx, cy, cw, string.IsNullOrEmpty(_search) && _tab != FavTab ? ColsFor(cw) : 1);
-        if (!string.IsNullOrEmpty(_search))
-            DrawSearch(cx, ref cy, cw);
-        else if (_tab == FavTab)
-            DrawFavorites(cx, ref cy, cw);
-        else
-            switch (_tab)
-            {
-                case 0:
-                    DrawHome(cx, ref cy, cw);
-                    break;
-                case 1:
-                    DrawQoL(cx, ref cy, cw);
-                    break;
-                case 2:
-                    DrawLobbyTab(cx, ref cy, cw);
-                    break;
-                case 3:
-                    DrawVisual(cx, ref cy, cw);
-                    break;
-                case 4:
-                    DrawPlayers(cx, ref cy, cw);
-                    break;
-                case 5:
-                    {
-                        DrawCheats(cx, ref cy, cw);
-                    }                    break;
-                case 6:
-                    DrawGuard(cx, ref cy, cw);
-                    break;
-                case 7:
-                    DrawNet(cx, ref cy, cw);
-                    break;
-                case 8:
-                    DrawHostTab(cx, ref cy, cw);
-                    break;
-                case SettingsTab:
-                    DrawSettings(cx, ref cy, cw);
-                    break;
-                default:
-                    DrawEmpty(localArea, NocturneIcon.Star, NocturneText.T("Раздел в разработке", "Section in progress"));
-                    break;
-            }
-        if (_layCols > 1)
-            cy = LayBottom();
-        _layCols = 1;
-
-        _inScroll = false;
-        NocturneStyle.ClipH = -1f;
-        GUI.EndGroup();
-        NocturneStyle.Sync();
-        NocturneStyle.Tint = cPrev;
+     string tabErr = null;
+     try
+     {
+         if (!string.IsNullOrEmpty(_search))
+             DrawSearch(cx, ref cy, cw);
+         else if (_tab == FavTab)
+             DrawFavorites(cx, ref cy, cw);
+         else
+             switch (_tab)
+             {
+                 case 0:
+                     DrawHome(cx, ref cy, cw);
+                     break;
+                 case 1:
+                     DrawQoL(cx, ref cy, cw);
+                     break;
+                 case 2:
+                     DrawLobbyTab(cx, ref cy, cw);
+                     break;
+                 case 3:
+                     DrawVisual(cx, ref cy, cw);
+                     break;
+                 case 4:
+                     DrawPlayers(cx, ref cy, cw);
+                     break;
+                 case 5:
+                     {
+                         DrawCheats(cx, ref cy, cw);
+                     }
+                     break;
+                 case 6:
+                     DrawGuard(cx, ref cy, cw);
+                     break;
+                 case 7:
+                     DrawNet(cx, ref cy, cw);
+                     break;
+                 case 8:
+                     DrawHostTab(cx, ref cy, cw);
+                     break;
+                 case SettingsTab:
+                     DrawSettings(cx, ref cy, cw);
+                     break;
+                 default:
+                     DrawEmpty(localArea, NocturneIcon.Star, NocturneText.T("Раздел в разработке", "Section in progress"));
+                     break;
+             }
+         if (_layCols > 1)
+             cy = LayBottom();
+         _layCols = 1;
+     }
+     catch (Exception ex)
+     {
+         tabErr = ex.GetType().Name + ": " + ex.Message;
+         _layCols = 1;
+     }
+     finally
+     {
+         _inScroll = false;
+         NocturneStyle.ClipH = -1f;
+         GUI.EndGroup();
+         NocturneStyle.Sync();
+         NocturneStyle.Tint = cPrev;
+     }
+     if (tabErr != null && NocturneStyle.Painting)
+     {
+         Color keepErr = GUI.color;
+         GUI.color = Ui.White;
+         GUI.Label(Ui.R(area.m_XMin + 6f, area.m_YMin + 6f, area.m_Width - 12f, 90f), tabErr);
+         GUI.color = keepErr;
+     }
 
         float contentH = cy - startY;
         float maxScroll = Ui.Max(0f, contentH - (area.m_Height - 12f));
